@@ -749,15 +749,15 @@ $("#hf-form").addEventListener("submit", e => {
 });
 
 /** Who published it (hub.trust). Says nothing about the quality of the model. */
-const sourceBadge = t => !t ? "" : t.level === "official" ? badge("ok", "✓ Official", "Published by the maker of the model")
-  : badge("ref", "✓ Verified", `The model of ${t.maker}, converted by a known publisher`);
+const sourceText = (repo, t) => !t ? "Unknown publisher, or a changed model" : t.level === "official" ? `Published by ${t.maker}` : `Model by ${t.maker}, converted by ${repo.split("/")[0]}`;
+const sourceBadge = (repo, t) => (t ? badge("ref", "✓ Verified", sourceText(repo, t)) : "");
 
 function renderHFResults() {
   const box = $("#hf-results");
   if (!state.hfLoaded) return;
   const res = state.hfResults;
   if (!res.length) { box.innerHTML = `<div class="muted">No models found.</div>`; return; }
-  const head = `<div class="muted small">${state.hfQuery ? "" : "Most downloaded. "}Known publishers come first. No mark: we do not know the publisher, or the model was changed.</div>`;
+  const head = `<div class="muted small">${state.hfQuery ? "" : "Most downloaded. "}<b>✓ Verified</b>: from the maker itself, or converted by a publisher we know. No mark: unknown publisher, or a changed model.</div>`;
   box.innerHTML = head + res.map(r => {
     const job = state.jobs[pullJob(r.repo)];
     const locked = r.gated && !state.token?.set;
@@ -768,7 +768,7 @@ function renderHFResults() {
         title="${locked ? "Needs a Hugging Face token and an accepted license" : "Picks the best version that fits your PC"}">Download</button>`;
     const [owner, name] = r.repo.split("/");
     return `<div class="item${sel}">
-      <div><div class="name">${esc(name.replace(/[-_.]?gguf$/i, ""))} <span class="owner">by ${esc(owner)}</span> ${sourceBadge(r.trust)}</div>
+      <div><div class="name">${esc(name.replace(/[-_.]?gguf$/i, ""))} <span class="owner">by ${esc(owner)}</span> ${sourceBadge(r.repo, r.trust)}</div>
       <div class="meta" title="${esc(r.license || "license unknown")}">${new Intl.NumberFormat("en", { notation: "compact" }).format(r.downloads)} downloads${r.pipeline === "image-text-to-text" ? " · sees images" : ""}${r.gated ? " · login needed" : ""}</div></div>
       <div class="row-act">${act}</div></div>`;
   }).join("");
@@ -816,6 +816,7 @@ function recommended(all) {
 
 const simName = repo => repo.split("/")[1].replace(/[-_.]?gguf$/i, "");
 const SIM_LOSS = { none: "As good as the original", small: "Loses very little", clear: "Loses quality you can notice", heavy: "Loses a lot" };
+const SIM_FORMAT = { NVFP4: "4-bit format from NVIDIA, also runs on other graphics chips", MXFP4: "Open 4-bit format, runs on all graphics chips" }; // names that are not Q plus bits
 /** A model that is not on this PC: does it fit, how fast, how good. Speed is a range unless this version was measured here. */
 function simulation(info) {
   const all = info.versions, best = info.best, g = mb => (mb / 1024).toFixed(0), locked = state.hfResults.find(r => r.repo === info.repo)?.gated && !state.token?.set;
@@ -826,12 +827,13 @@ function simulation(info) {
   const [lo, hi] = v.tps_source === "measured" ? [v.tps, v.tps] : [v.tps * .75, v.tps * 1.25].map(Math.round);
   const pace = !v.tps ? "" : lo > 12 ? "faster than you can read" : hi < 5 ? "slow, you will wait" : "about as fast as you read";
   const row = (name, value, note) => `<div><dt>${name}</dt><dd><b>${value}</b><span>${note}</span></dd></div>`;
-  return `<div class="sim"><h3>${esc(simName(info.repo))}</h3>
+  const hit = state.hfResults.find(r => r.repo === info.repo);
+  return `<div class="sim"><h3>${esc(simName(info.repo))}</h3>${hit ? `<p class="muted small">${hit.trust ? "✓ " : ""}${esc(sourceText(info.repo, hit.trust))}</p>` : ""}
     <p class="sim-say ${best ? "yes" : "no"}">${best ? "Fits your PC" : "Too big for your PC"}</p>
     <div class="sim-bar"><i class="${best ? "" : "over"}" style="width:${share * 100}%"></i></div>
     <dl>${row("Memory", `${g(v.need_mb)} of ${g(info.total_mb)} GB`, best ? "with room for the chat" : `even the smallest version, ${esc(short(v))}`)}
     ${best ? row("Speed", !v.tps ? "Not known yet" : lo === hi ? `${Math.round(lo)} tok/s` : `about ${lo} to ${hi} tok/s`, !v.tps ? "Run Optimize once, then this can be estimated" : `${pace}, ${v.tps_source === "measured" ? "measured here" : v.tps_source === "estimate" ? "estimated from another version you have" : `estimated from ${info.pace_from} model${info.pace_from === 1 ? "" : "s"} measured here`}`)
-      + row("Quality", esc(short(v)), `${SIM_LOSS[v.grade]}, estimated from the file`) : ""}</dl>
+      + row("Quality", esc(short(v)), `${SIM_LOSS[v.grade]}, estimated from the file${SIM_FORMAT[short(v)] ? `<br>${SIM_FORMAT[short(v)]}` : ""}`) : ""}</dl>
     ${best ? `<div class="row">${get(v, "primary")}</div>` : ""}
     <details${info.open ? " open" : ""}><summary>${all.length} version${all.length === 1 ? "" : "s"}</summary>${all.map(x => `<div class="sim-v"><b>${esc(short(x))}</b><span>${gb(x.size)}${x.fits && x.tps ? ` · ~${Math.round(x.tps)} tok/s` : ""}</span>${x.fits ? "" : badge("too_big", "Too big")}<span class="row-act">${get(x, "small")}</span></div>`).join("")}</details></div>`;
 }
