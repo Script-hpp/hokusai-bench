@@ -199,15 +199,22 @@ PLAIN = {"llama", "qwen2", "qwen2vl", "qwen3", "qwen3vl", "qwen3moe", "qwen3vlmo
 
 
 def context_bytes(meta: dict[str, Any]) -> int:
-    """What one token of context costs. Only for models without shortcuts such as a sliding window, the others need much less."""
+    """What one token of context costs. For models where every layer remembers every token, and for Qwen4, where only every
+    fourth does. Others with shortcuts, such as a sliding window, need much less than their header suggests: 0."""
     arch = meta.get("general.architecture")
     get = lambda k: meta.get(f"{arch}.{k}")  # noqa: E731
     heads, blocks, width = get("attention.head_count"), get("block_count"), get("embedding_length")
     kv = get("attention.head_count_kv") or heads
-    if arch not in PLAIN or not all(isinstance(x, int) and x > 0 for x in (heads, blocks, width, kv)):
+    if not all(isinstance(x, int) and x > 0 for x in (heads, blocks, width, kv)):
         return 0
     size = width // heads
-    return blocks * kv * ((get("attention.key_length") or size) + (get("attention.value_length") or size)) * 2  # two bytes each
+    one = kv * ((get("attention.key_length") or size) + (get("attention.value_length") or size)) * 2  # two bytes each
+    if arch in PLAIN:
+        return blocks * one
+    every = get("full_attention_interval")
+    if arch == "qwen4exp" and isinstance(every, int) and every > 0:  # the other layers have a state of fixed size. Same as in llama.cpp's log
+        return (blocks - (get("nextn_predict_layers") or 0)) // every * (one + kv * (get("attention.indexer.key_length") or 0) * 2)
+    return 0
 
 
 def inspect(path: Path) -> GGUFInfo:
