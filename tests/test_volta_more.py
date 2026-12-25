@@ -75,7 +75,7 @@ def test_unknown_names_in_python():
     assert not any(T.undefined(t) for t in fine)
 
 
-@pytest.mark.skipif(not T.boxed(), reason="needs the sandbox")
+@pytest.mark.skipif(sys.platform == "win32" or not T.boxed(), reason="needs the sandbox")
 def test_the_compiler_looks_after_changes(project, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setattr(T, "checker", lambda root, changed: "grep -q good new.txt || { echo 'new.txt:1: error: not good'; exit 1; }" if "new.txt" in changed else "")
     write = lambda text: turn(call("write_file", path="new.txt", content=text))  # noqa: E731
@@ -98,7 +98,7 @@ def test_an_old_chat_gets_the_new_rules(project, tmp_path):  # noqa: F811
     assert a.msgs[0]["content"].startswith(SYSTEM)
 
 
-@pytest.mark.skipif(not T.boxed(), reason="needs the sandbox")
+@pytest.mark.skipif(sys.platform == "win32" or not T.boxed(), reason="needs the sandbox")
 def test_pkill_is_answered_with_the_right_way(project, tmp_path):  # noqa: F811
     a, events, asked = agent(project, tmp_path, [turn(call("run", command="(python3 app.py &) && sleep 1; pkill -9 -f app.py; true")),
                                                  turn(call("run", command="grep -c pkill app.py || true")), turn(text="Done.")])

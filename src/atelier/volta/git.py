@@ -2,6 +2,7 @@
 
 With the sandbox every call runs inside it, because a repository can start programs (hooks, filters). Only a commit may
 write to .git, and even then its settings and hooks stay read-only, so nothing there can later run outside the sandbox.
+On Windows Git runs outside the sandbox, as in a terminal. Commands of the model cannot write to .git there either.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ def call(root: Path, *args: str, write: bool = False, who: dict[str, str] | None
     cmd = ["git", "-c", "core.quotePath=false", "-c", "color.ui=false", *args]
     env = {**T.clean_env(), "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C.UTF-8", **(who or {}), **({} if write else {"GIT_OPTIONAL_LOCKS": "0"})}
     how: dict[str, Any] = {"creationflags": 0x0800_0000} if sys.platform == "win32" else {}
-    if T.boxed():
+    if T.boxed() and sys.platform != "win32":
         cmd = T.box(root, shlex.join(["env", *(f"{k}={env[k]}" for k in ("GIT_TERMINAL_PROMPT", "LC_ALL", "GIT_OPTIONAL_LOCKS", *(who or {})) if k in env), *cmd]), git=write)
     try:
         p = subprocess.run(cmd, cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120, **how)
@@ -119,7 +120,7 @@ def commit(root: Path, message: str, files: list[str]) -> str:
     name, mail = setting(root, "user.name"), setting(root, "user.email")
     if not name or not mail:
         raise T.ToolError('Git does not know who you are. Set it once in a terminal: git config --global user.name "Your name", and the same with user.email')
-    if T.boxed() and setting(root, "commit.gpgsign").lower() in ("true", "yes", "on", "1"):
+    if T.boxed() and sys.platform != "win32" and setting(root, "commit.gpgsign").lower() in ("true", "yes", "on", "1"):
         raise T.ToolError("your commits are signed, and the sandbox cannot reach your key. Commit in a terminal")
     who = {f"GIT_{r}_{k}": v for r in ("AUTHOR", "COMMITTER") for k, v in (("NAME", name), ("EMAIL", mail))}
     paths = [f":(literal){f}" for f in files]

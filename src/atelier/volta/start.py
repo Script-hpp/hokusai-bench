@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from atelier import winbox
 from atelier.volta import tools as T
 
 WINDOW = re.compile(r"^\s*(?:import|from)\s+(tkinter|turtle|pygame|arcade|pyglet|kivy|PyQt\d|PySide\d|customtkinter)\b", re.M)
@@ -145,12 +146,34 @@ class Starter:
             env = {**T.clean_env(), "TERM": "xterm", "PYTHONUNBUFFERED": "1"}
             how: dict[str, Any] = {"start_new_session": True} if sys.platform != "win32" else {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | 0x0800_0000}
             locked = T.boxed()
-            p = subprocess.Popen(T.box(root, shlex.join(args), window=item["kind"] == "window", home_dir=home_dir) if locked else args, cwd=root, env=env,
-                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **how)
+            p: Any
+            if locked and sys.platform == "win32":
+                p = self._windows(root, args, home_dir, lambda t: self.say("notice", message=t))
+            else:
+                p = subprocess.Popen(T.box(root, shlex.join(args), window=item["kind"] == "window", home_dir=home_dir) if locked else args, cwd=root, env=env,
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **how)
             self.proc = p
             self.now = {"name": name, "boxed": locked, "window": item["kind"] == "window"}
             self.say("began", **self.now)
             threading.Thread(target=self._read, args=(p,), daemon=True).start()
+
+    @staticmethod
+    def _windows(root: Path, args: list[str], home_dir: Path | None, heard: Callable[[str], None]) -> winbox.Boxed:
+        """In the container, with pipes like those of Popen. The sandbox brings its own Python and Node, so those go by name."""
+        if not Path(args[0]).is_relative_to(root):
+            args = [{"py": "python", "python3": "python"}.get(n := Path(args[0]).stem.lower(), n), *args[1:]]
+        (in_read, in_write), (out_read, out_write) = os.pipe(), os.pipe()
+        try:
+            p = T.win_box(root, winbox.shell(subprocess.list2cmdline(args)), in_read, out_write, home_dir, extra={"PYTHONUNBUFFERED": "1"}, heard=heard)
+        except BaseException:
+            os.close(in_write)
+            os.close(out_read)
+            raise
+        finally:
+            os.close(in_read)
+            os.close(out_write)
+        p.stdin, p.stdout = os.fdopen(in_write, "wb"), os.fdopen(out_read, "rb", buffering=0)
+        return p
 
     def again(self) -> None:
         """For a page that was loaded again: a program is still running. Its output so far is gone."""
@@ -185,7 +208,9 @@ class Starter:
             return
         if p.poll() is None:
             try:
-                if sys.platform == "win32":
+                if isinstance(p, winbox.Boxed):
+                    p.kill()
+                elif sys.platform == "win32":
                     subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
                 else:
                     os.killpg(p.pid, signal.SIGKILL)

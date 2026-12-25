@@ -620,8 +620,8 @@ class Agent:
                 out += "\n(pkill also stopped this command, because its own text matches. The results above still count. There is nothing to clean up.)"
             if code is None and not server and "not finished after" in out and re.search(r"(?<![&>])&(?![&>\d])", command):
                 out += "\n(If you started a server with &: it never ends. Call run again with the server in the field server and only the test in command.)"
-            if T.boxed() and "Read-only file system" in out:
-                out += f"\n(Outside of {self.root} nothing can be changed. Commands already start there, use paths without the folders before them.)"
+            if T.boxed() and re.search("Read-only file system|Access is denied|Zugriff verweigert|PermissionError|EPERM", out):
+                out += f"\n(Outside of {self.root} nothing can be changed, and .git only be read. Commands already start there, use paths without the folders before them.)"
             if code and not net and T.boxed() and T.OFFLINE.search(out):
                 out += "\n(This command had no network. If it must download packages, run only the download again with network true.)"
             if code and (m := MISSING.search(out)) and (name := m[1] or m[2]) not in self.lacks and not any(self.root.glob(f"{name}*")) and not any(self.root.glob(f"*/{name}*")):

@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import sys
+
 import pytest
 
 from atelier.volta import tools as T
@@ -53,7 +55,7 @@ def test_a_long_program_in_quotes(project):  # noqa: F811
     assert risk('python3 -c "' + "print(1)\n" * 900 + '"', project, True) == ""
 
 
-@pytest.mark.skipif(not T.boxed(), reason="needs bubblewrap")
+@pytest.mark.skipif(sys.platform == "win32" or not T.boxed(), reason="needs bubblewrap")
 def test_outside_is_refused_without_a_question(tmp_path):
     (tmp_path / "p").mkdir()
     asked = []
