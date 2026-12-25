@@ -328,7 +328,7 @@ function loop(t) {
     show(""); goal.dive = 1; await wait(1100);
     await race(field, p);
     goal.gauge = 0; await leave();
-    await builds(await until("versions"));
+    const seen = await until("versions"); compared = !!seen.list?.some(v => v.quant === seen.have); await builds(seen);
     const t = await until("tuning");
     p.vram_mb && t.size / 2 ** 30 * 1.05 + 1.5 > pc.card ? await share(t) : (await room(t), await settings(t));
     result ??= await until("result");
@@ -428,12 +428,15 @@ function loop(t) {
 
   // -- the end ----------------------------------------------------------------------------------
   const fact = (b, t) => make("div", {}, make("b", { textContent: b }), make("span", { textContent: t }));
+  const build = v => v.quant.replace(/^UD-/, "");
+  let compared = false; // the other versions of the winner could be looked up
   function finish() {
     const r = result, gain = r.first_turn && r.turn ? Math.round((r.first_turn / r.turn - 1) * 100) : 0;
     q("#dw-end h1").textContent = `${label(r)} fits your ${pc.laptop ? "laptop" : "PC"} best`;
     q(".dw-facts").replaceChildren(fact(`${Math.round(r.tps)} tok/s`, r.tps > 12 ? "faster than you can read" : "about as fast as you read"), r.card ? fact(size(r.card), "on the graphics card") : fact(r.uses_mb ? `${(r.uses_mb / 1024).toFixed(1)} GB` : size(r.size), "of memory"));
     const b = r.better;
-    $("dw-why").replaceChildren(b ? `There is an even better version of it: ${b.quant.replace(/^UD-/, "")}, ${size(b.size)}. It keeps more of the original quality.` : `${gain > 1 ? `Its new settings make it ${gain} percent faster. ` : ""}Speed and memory are measured on this device, the order of strength comes from our own tests.`);
+    if (r.quant) q(".dw-facts").prepend(fact(build(r), b ? "the version you have now" : compared ? "the right version for this PC" : "the version you have"));
+    $("dw-why").replaceChildren(b ? `The best version for this PC is ${build(b)}, ${size(b.size)}. ${b.size > r.size ? "It keeps more of the original quality." : "It takes less memory."}` : `${gain > 1 ? `Its new settings make it ${gain} percent faster. ` : ""}Speed and memory are measured on this device, the order of strength comes from our own tests.`);
     if (b) $("dw-why").append(" ", make("button", { type: "button", className: "text", textContent: "Download it", onclick: e => { e.target.disabled = true; window.pullModel(b, r.repo); } }));
     const o = r.other; $("dw-more").hidden = !o; $("dw-see").hidden = !rival();
     if (o) $("dw-more").textContent = `Need the memory for other things? ${label(o)} takes ${size(o.size)} and runs at ${Math.round(o.tps)} tok/s, but it can do less.`;
@@ -447,9 +450,10 @@ function loop(t) {
   function proof(names) {
     const [a, b] = names.map(n => result.quality?.[n] ?? {}), both = Object.keys(a.tasks ?? {}).filter(k => k in (b.tasks ?? {}));
     if (both.length >= 8) return { what: `Tasks solved in our tests, the same ${both.length} for both`, rows: [a, b].map(m => { const n = both.filter(k => m.tasks[k]).length; return { share: n / both.length, dots: both.length, on: n, text: `${n} of ${both.length}` }; }) };
-    if (a.place && b.place) return { what: "Place in our 3D building test", rows: [a, b].map(m => ({ share: 1 - (m.place - 1) / m.of, dots: m.of, on: m.of - m.place + 1, text: `${m.place} of ${m.of}` })) };
+    if (a.place && b.place) return { what: "Rank in our 3D building test", rows: [a, b].map(m => ({ share: 1 - (m.place - 1) / m.of, dots: m.of, on: m.of - m.place + 1, text: `${nth(m.place)} of ${m.of} models` })) };
     return null;
   }
+  const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th");
   let feeling = 0;
   function feel() {
     show("feel"); const me = ++feeling, t0 = performance.now(), pair = [rival(), result], good = proof(pair.map(m => m.name));
