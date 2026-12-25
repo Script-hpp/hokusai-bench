@@ -51,6 +51,7 @@ def check(s):
     if r.status_code == 401: raise PluginError("key wrong")
     return [{"id": m["id"], "ctx": 65536, "thinks": "no"} for m in r.json()["data"]]
 def connect(s, model, began=None): return Link(s), check(s)
+def look(s): return {"pc": ["Card"], "ms": 5, "busy": False, "models": []}
 def share(port, key, seed):
     link = Link({"address": "", "key": key}); link.code = seed + "." + key; return link
 """
@@ -275,6 +276,20 @@ def test_share_a_model(other, volta, fake_server):
     assert volta.said[-1]["shared"]["code"] != code and fake_server.count("gone") == 2
     volta.do({"op": "plugin", "do": "remove", "name": "far"})
     assert volta.said[-1]["shared"] is None and fake_server.count("gone") == 3
+
+
+def test_how_the_other_pc_is_doing(other, volta):
+    on(other)
+    volta.look_there("far")
+    assert volta.said[-1]["event"] == "plugin_pc" and volta.said[-1]["now"]["pc"] == ["Card"]
+    volta.look_there("gone")
+    assert volta.said[-1]["now"] is None and volta.said[-1]["problem"]
+
+
+def test_this_pc_says_no_names(monkeypatch):
+    from atelier import detect
+    monkeypatch.setattr(detect, "memory", lambda: {"ram_total_mb": 15880, "gpus": [{"name": "NVIDIA GeForce GTX 1660 SUPER"}]})
+    assert serve.this_pc() == ["GTX 1660 SUPER", "16 GB RAM"]
 
 
 def test_share_only_models_of_this_pc(other, volta, fake_server):

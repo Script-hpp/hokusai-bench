@@ -111,6 +111,15 @@ class Volta(Studio):
         self.unload()  # never two models at the same time
         self.shared = Share(self.cfg, name, model, fresh, self.stop.is_set)
 
+    def look_there(self, name: str) -> None:
+        """How the other PC is doing, for the display."""
+        now, problem = None, ""
+        try:
+            now = plugins.look(name)
+        except Exception as exc:  # noqa: BLE001 - this is only a display
+            problem = str(exc)[:300]
+        self.say("plugin_pc", name=name, now=now, problem=problem)
+
     def plugin(self, cmd: dict[str, Any]) -> None:
         """Add, remove or switch a plugin. Problems go to the form and not into the chat."""
         problem, offers, name, does = "", None, str(cmd.get("name") or ""), str(cmd.get("do") or "")
@@ -485,6 +494,8 @@ class Volta(Studio):
             self.servers()
         elif op == "plugins":
             self.say("plugins", plugins=plugins.shown(), offers=None, shared=self.sharing(), does="", name="", problem="")
+        elif op == "plugin_look":
+            threading.Thread(target=self.look_there, args=(str(cmd.get("name") or ""),), daemon=True).start()
         elif op == "hooks":
             self.hook(cmd)
         elif op == "context":
@@ -534,7 +545,7 @@ def serve(cfg: dict) -> int:
                         volta.show()
                 except Exception as exc:  # noqa: BLE001 - this thread must go on reading
                     emit("error", message=f"{type(exc).__name__}: {str(exc)[:200]}")
-            elif cmd.get("op") in ("start", "type", "end", "reveal", "hurry", "note", "mcp_list", "plugins", "hooks", "clipboard", "context"):
+            elif cmd.get("op") in ("start", "type", "end", "reveal", "hurry", "note", "mcp_list", "plugins", "plugin_look", "hooks", "clipboard", "context"):
                 try:
                     volta.at_once(cmd)
                 except Exception as exc:  # noqa: BLE001 - this thread must go on reading

@@ -29,6 +29,11 @@ Die Verbindung macht das offene Programm [dumbpipe](https://github.com/n0-comput
 
 Solange geteilt wird, bleibt das Modell im Speicher, und auf dem starken PC lädt nichts anderes (nie zwei Modelle).
 
+### Was man vom anderen PC sieht
+
+- Seite „Plugins“: Grafikkarte, RAM, Modell, Kontext, Antwortzeit, letztes Tempo und ob er bereit ist, arbeitet oder nicht antwortet. Die Angaben schickt der andere PC beim Modell mit (`--tags`), ohne Namen des PCs oder des Nutzers. Lesen kann sie nur, wer den Schlüssel hat.
+- Leiste über dem Chat in Volta, nur mit einem solchen Modell: links der Ordner auf diesem PC, rechts der PC, der rechnet. „Details“ nennt die Dateien, die in diesem Chat gelesen oder geändert wurden. Ein Ordner wird nie geteilt.
+
 ### Über SSH
 
 1. Auf dem starken PC Hokusai installieren und SSH einschalten.
@@ -57,4 +62,4 @@ Grenzen: nur llama.cpp als Gegenstelle (`bench serve`), keine Bilder, nur in Vol
 
 ## Aufbau
 
-Ein Ordner im Repo `hokusai-plugins` mit `plugin.toml` (Name, Titel, Zweck, Rechte, Version, Felder) und `plugin.py`. Geladen liegt er in `<Datenordner>/plugins/`. Die App baut das Formular aus den Feldern. Ein Plugin, das Modelle bringt, hat `check(settings)` und `connect(settings, modell, began)`. Wer ein Modell teilen kann, hat dazu `share = "…"` in `plugin.toml` und `share(port, key, seed)`. Felder mit `more = true` stehen hinter einem Aufklapper. Zum Kern gehören nur der Lader (`plugins.py`), die Anzeige und `bench serve --list` und `--attached` für den anderen PC.
+Ein Ordner im Repo `hokusai-plugins` mit `plugin.toml` (Name, Titel, Zweck, Rechte, Version, Felder) und `plugin.py`. Geladen liegt er in `<Datenordner>/plugins/`. Die App baut das Formular aus den Feldern. Ein Plugin, das Modelle bringt, hat `check(settings)` und `connect(settings, modell, began)`. Wer ein Modell teilen kann, hat dazu `share = "…"` in `plugin.toml` und `share(port, key, seed)`. Mit `look(settings)` sagt ein Plugin, wie es dem anderen PC geht. Felder mit `more = true` stehen hinter einem Aufklapper. Zum Kern gehören nur der Lader (`plugins.py`), die Anzeige und `bench serve --list` und `--attached` für den anderen PC.

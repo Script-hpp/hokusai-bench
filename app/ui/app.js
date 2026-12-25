@@ -1471,8 +1471,10 @@ invoke("app_info").then(i => {
     const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
     const { name, build } = window.modelName(model), total = state.profile?.memory?.ram_total_mb;
     const bar = make("i", { className: "held-bar" + (free && free < 1500 ? " low" : "") }, make("i"));
+    const away = model.includes("@"); // on another PC: the memory here says nothing about it
+    if (away) free = 0;
     if (free && total) bar.firstChild.style.width = `${Math.min(100, Math.max(2, (1 - free / total) * 100))}%`;
-    el.replaceChildren(make("span", { className: "held-top" }, window.makerLogo(model), make("span", {}, make("b", { textContent: name, title: model }), make("span", { className: "held-build", textContent: build ? `${build}, loaded` : "Loaded" }))),
+    el.replaceChildren(make("span", { className: "held-top" }, window.makerLogo(model), make("span", {}, make("b", { textContent: name, title: model }), make("span", { className: "held-build", textContent: away ? "On the other PC" : build ? `${build}, loaded` : "Loaded" }))),
       ...(free && total ? [bar] : []),
       make("span", { className: "held-row" }, make("span", { textContent: free ? `${(free / 1024).toFixed(1)} GB free` : "" }),
         make("button", { type: "button", className: "unload", textContent: "Unload", title: "Take the model out of the memory. The next order loads it again.", onclick: () => (held.volta ? window.volta : window.euler).unload() })));
