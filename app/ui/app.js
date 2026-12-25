@@ -828,6 +828,9 @@ function simulation(info) {
   const pace = !v.tps ? "" : lo > 12 ? "faster than you can read" : hi < 5 ? "slow, you will wait" : "about as fast as you read";
   const row = (name, value, note) => `<div><dt>${name}</dt><dd><b>${value}</b><span>${note}</span></dd></div>`;
   const hit = state.hfResults.find(r => r.repo === info.repo);
+  const facts = x => `${gb(x.size)}${x.fits && x.tps ? ` · ~${Math.round(x.tps)} tok/s` : ""}`;
+  const line = (x, title, note, rec) => `<div class="sim-v"><div><b>${title}</b>${rec ? " " + badge("ref", "Recommended") : ""}<span>${note}</span></div>${x.fits ? get(x, "small") : badge("too_big", "Too big")}</div>`;
+  const picks = best ? ["none", "small", "clear"].filter(level => level !== best.grade).map(level => all.find(x => x.fits && x.grade === level)).filter(Boolean) : []; // the core sends the best ones first
   return `<div class="sim"><h3>${esc(simName(info.repo))}</h3>${hit ? `<p class="muted small">${hit.trust ? "✓ " : ""}${esc(sourceText(info.repo, hit.trust))}</p>` : ""}
     <p class="sim-say ${best ? "yes" : "no"}">${best ? "Fits your PC" : "Too big for your PC"}</p>
     <div class="sim-bar"><i class="${best ? "" : "over"}" style="width:${share * 100}%"></i></div>
@@ -835,7 +838,8 @@ function simulation(info) {
     ${best ? row("Speed", !v.tps ? "Not known yet" : lo === hi ? `${Math.round(lo)} tok/s` : `about ${lo} to ${hi} tok/s`, !v.tps ? "Run Optimize once, then this can be estimated" : `${pace}, ${v.tps_source === "measured" ? "measured here" : v.tps_source === "estimate" ? "estimated from another version you have" : `estimated from ${info.pace_from} model${info.pace_from === 1 ? "" : "s"} measured here`}`)
       + row("Quality", esc(short(v)), `${SIM_LOSS[v.grade]}, estimated from the file${SIM_FORMAT[short(v)] ? `<br>${SIM_FORMAT[short(v)]}` : ""}`) : ""}</dl>
     ${best ? `<div class="row">${get(v, "primary")}</div>` : ""}
-    <details${info.open ? " open" : ""}><summary>${all.length} version${all.length === 1 ? "" : "s"}</summary>${all.map(x => `<div class="sim-v"><b>${esc(short(x))}</b><span>${gb(x.size)}${x.fits && x.tps ? ` · ~${Math.round(x.tps)} tok/s` : ""}</span>${x.fits ? "" : badge("too_big", "Too big")}<span class="row-act">${get(x, "small")}</span></div>`).join("")}</details></div>`;
+    ${picks.length ? `<h4>Or another quality</h4>${picks.map(x => line(x, SIM_LOSS[x.grade], `${esc(short(x))} · ${facts(x)}`)).join("")}` : ""}
+    <details${info.open ? " open" : ""}><summary>All ${all.length} version${all.length === 1 ? "" : "s"}, largest first</summary>${[...all].sort((a, b) => b.size - a.size).map(x => line(x, esc(short(x)), facts(x), x.name === best?.name)).join("")}</details></div>`;
 }
 
 function renderFiles() {

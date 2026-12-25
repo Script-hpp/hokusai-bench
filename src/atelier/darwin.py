@@ -82,7 +82,10 @@ def rank(versions: list[dict[str, Any]], cfg: dict, memory: dict[str, Any], wish
                     "tps": measured.get(v["quant"]) or (round(1000 / ms * level, 1) if level else None),
                     "tps_source": "measured" if measured.get(v["quant"]) else "estimate" if known else "similar" if level else None,
                     "cost": ms * math.exp(WISHES[wish] * loss)})
-    return sorted(out, key=lambda r: (not r["fits"], r["cost"]))
+    # NVFP4 is made for NVIDIA cards. Elsewhere it runs, but we have no measurement of it, so the usual versions go first.
+    nvidia = any(w in str(g.get("name") or "").lower() for g in memory.get("gpus") or [] for w in ("nvidia", "geforce", "rtx", "gtx", "quadro", "tesla"))
+    odd = lambda r: "NVFP4" in str(r["quant"]).upper() and not nvidia and r["tps_source"] != "measured"  # noqa: E731
+    return sorted(out, key=lambda r: (not r["fits"], odd(r), r["cost"]))
 
 
 def short(r: dict[str, Any]) -> str:

@@ -118,3 +118,10 @@ def test_speed_of_an_unknown_model_comes_from_models_measured_here():
     assert slow["tps_source"] == "similar" and fast["tps"] == pytest.approx(slow["tps"] * 1.5, rel=0.02)
     known = darwin.rank(VERSIONS, load_config(), memory, measured={"Q3": 34.1}, pace_=9.0)   # its own versions count more
     assert known == darwin.rank(VERSIONS, load_config(), memory, measured={"Q3": 34.1})
+
+
+def test_nvfp4_is_only_recommended_on_nvidia():
+    both = [{**VERSIONS[0], "quant": "Q4_K_XL"}, {**VERSIONS[0], "quant": "NVFP4", "noise": VERSIONS[0]["noise"] * 0.9}]
+    first = lambda gpu, **kw: darwin.rank(both, load_config(), {"unified": False, "ram_total_mb": 64000, "gpus": [{"name": gpu, "vram_total_mb": 16384}]}, **kw)[0]["quant"]  # noqa: E731
+    assert first("NVIDIA GeForce RTX 5080") == "NVFP4" and first("AMD Radeon RX 9070") == "Q4_K_XL"
+    assert first("AMD Radeon RX 9070", measured={"NVFP4": 30.0}) == "NVFP4"   # measured here: no reason to doubt it
