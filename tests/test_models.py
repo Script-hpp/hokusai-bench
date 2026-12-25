@@ -298,6 +298,20 @@ def test_the_context_counts_on_the_graphics_card(monkeypatch):
     assert "2560" in server.server_args(m, load_config(), old, 4096, vision=False, careful=True)
 
 
+def test_qwen4_context_is_known_before_the_first_load(monkeypatch):
+    """The careful guess was 64 KB per token. A card with 12 GB then got 7.6 GB at the first load and 9 GB at the second."""
+    from atelier.detect.gguf import context_bytes
+    q = "qwen4exp."
+    meta = {"general.architecture": "qwen4exp", q + "block_count": 41, q + "nextn_predict_layers": 1, q + "embedding_length": 2048, q + "attention.head_count": 16, q + "attention.head_count_kv": 2,
+            q + "attention.key_length": 256, q + "attention.value_length": 256, q + "attention.indexer.key_length": 128, q + "full_attention_interval": 4}
+    per = context_bytes(meta)
+    assert per * 12288 == 300 * 2**20  # llama.cpp's log for this context: 240 MiB and 60 MiB
+    monkeypatch.setattr(models, "dedicated_vram_mb", lambda fresh=False: 11500)
+    m = {"name": "q", "file_size": int(23.8 * 2**30), "cpu_tensor_bytes": int(10.7 * 2**30), "expert_bytes": int(10.8 * 2**30), "block_count": 41}
+    guessed, known = (int(models.split_by_hand({**m, "context_bytes": b}, 32768)[-1]) for b in (0, per))
+    assert known <= guessed - 4  # so many layers more on the card
+
+
 def test_a_full_card_gets_a_second_try(monkeypatch, tmp_path):
     from atelier.euler import studio
     from atelier.server import CardFull
