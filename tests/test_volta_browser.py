@@ -108,3 +108,17 @@ def test_the_model_gets_the_picture(project, tmp_path, monkeypatch):  # noqa: F8
     assert next(e for e in events if e["event"] == "used")["pictures"][0].startswith("data:image/jpeg")
     monkeypatch.setattr(browser, "browser", lambda: None)
     assert "open_page" not in [t["function"]["name"] for t in a.tools()]
+
+
+@needs
+def test_content_that_nobody_can_see(tmp_path):
+    """From a real order: the track shrank to nothing inside a flex column, and every check said that the page works."""
+    page = """<body><div style="display:flex;flex-direction:column;align-items:center"><div id="area"><div class="track" style="position:relative;width:100%;height:75px;overflow:hidden{more}">
+    <div style="position:absolute">runner</div></div></div></div>
+    <div style="height:0;overflow:hidden">closed on purpose</div><div style="display:none"><canvas width="0"></canvas></div></body>"""
+    (tmp_path / "a.html").write_text(page.replace("{more}", ""), encoding="utf-8")
+    ok, short, text = browser.report(browser.visit(tmp_path, "a.html", [])[0])
+    assert ok and short == "Works, but div.track is 0 px wide and 75 px high"
+    assert text.count("Nobody sees") == 1
+    (tmp_path / "b.html").write_text(page.replace("{more}", ";width:300px"), encoding="utf-8")
+    assert browser.report(browser.visit(tmp_path, "b.html", [])[0])[1] == "Works"
