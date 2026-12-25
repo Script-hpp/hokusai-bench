@@ -2,14 +2,17 @@
 
 import json
 import os
+import queue
 import stat
 import sys
+import textwrap
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from atelier import keeper, offline, plugins
+from atelier import keeper, offline, plugins, serve
 from atelier.config import DEFAULTS
 from atelier.euler.studio import Refused
 from atelier.plugins.remote_model import plugin as remote
@@ -81,7 +84,7 @@ def test_key_stays_private(other, tmp_path):
     if sys.platform != "win32":
         assert stat.S_IMODE(os.stat(tmp_path / "plugins.json").st_mode) == 0o600
     assert plugins.switch_on("remote-model", {"address": other["address"], "key": ""})  # empty keeps it
-    with pytest.raises(plugins.PluginError):  # but never for another address
+    with pytest.raises(plugins.PluginError, match="braucht es den Schlüssel"):  # but never for another address
         plugins.switch_on("remote-model", {"address": "http://127.0.0.1:9", "key": ""})
 
 
@@ -123,20 +126,26 @@ def test_switch_off_ends_the_link(other, volta):
     assert volta.link is None and volta.model is None and not volta.said[-1]["plugins"][0]["on"]
 
 
-def test_keeper_leaves_it_alone(other, volta):
+def test_low_memory_here_does_not_unload_it(other, volta, monkeypatch):
+    from atelier.detect import system
+    monkeypatch.setattr(system, "mem_available_mb", lambda: 1)
     on(other)
     volta.load(NAME)
-    import queue
     todo = queue.Queue()
     k = keeper.Keeper(volta, todo, lambda *a, **d: None, DEFAULTS)
-    k.look(k.used + 1e6)
+    k.look(k.used + 1)
+    k.look(k.used + 60)
     assert todo.empty()
+    k.look(k.used + 1e6)  # but the other PC gets its memory back when nobody works
+    assert todo.get_nowait()["why"] == "idle"
 
 
 @pytest.mark.parametrize("bad", ["-oProxyCommand=x", "a b", "me@-x", "me@pc;ls", "me@pc:22:33", ""])
 def test_ssh_address_is_checked(bad):
     with pytest.raises(plugins.PluginError):
-        remote.connect({"address": bad, "key": "x"})
+        remote.connect({"address": bad, "key": "x"}, "m")
+    with pytest.raises(plugins.PluginError):
+        remote.check({"address": bad})
 
 
 @pytest.mark.parametrize("url, good", [("http://192.168.1.4:11500", True), ("http://100.90.1.2:11500/v1", True), ("http://pc.tail1.ts.net", True), ("https://example.com", True),
@@ -153,7 +162,7 @@ def test_offline_means_no_ssh():
     offline.enable()
     try:
         with pytest.raises(plugins.PluginError, match="Offline"):
-            remote.connect({"address": "me@pc", "key": "x"})
+            remote.connect({"address": "me@pc", "key": "x"}, "m")
     finally:
         offline.disable()
 
@@ -165,4 +174,123 @@ def test_ssh_problem_is_explained_and_ends(tmp_path, monkeypatch):
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
     with pytest.raises(plugins.PluginError, match="ssh-copy-id"):
-        remote.connect({"address": "me@pc", "key": "x"})
+        remote.connect({"address": "me@pc", "key": "x"}, "m")
+
+
+# In place of ssh: runs the command here, and forwards the port like -L. In place of Hokusai there: a server that ends with stdin.
+SSH = """
+import socket, subprocess, sys, threading
+a = sys.argv[1:]; host = a.index("--") + 1; command = a[host + 1]
+here, _, far = (a[a.index("-L") + 1].split(":")[1:] if "-L" in a else (0, 0, 0))
+def pump(x, y):
+    try:
+        while d := x.recv(65536): y.sendall(d)
+        y.shutdown(1)
+    except OSError: pass
+def forward():
+    s = socket.create_server(("127.0.0.1", int(here)))
+    while True:
+        c = s.accept()[0]; o = socket.create_connection(("127.0.0.1", int(far)))
+        for p in ((c, o), (o, c)): threading.Thread(target=pump, args=p, daemon=True).start()
+if here: threading.Thread(target=forward, daemon=True).start()
+sys.exit(subprocess.run(command, shell=True).returncode)
+"""
+THERE = """
+import json, sys, threading, time, pathlib
+from http.server import BaseHTTPRequestHandler, HTTPServer
+a = sys.argv[1:]
+if a == ["serve", "--list"]:
+    print("some banner"); print(json.dumps({"event": "models", "models": [{"id": "big", "ctx": 8192, "thinks": "no", "fits": True, "need_mb": 9}, {"id": "bad;name", "ctx": 1, "thinks": "no"}]})); sys.exit()
+mode = pathlib.Path(__file__).with_name("mode").read_text()
+if mode == "slow": sys.stdin.read(); sys.exit()
+if mode == "full": print(json.dumps({"event": "error", "message": "too big"}), flush=True); sys.exit(1)
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        b = json.dumps({"data": [{"id": "big"}]} if "models" in self.path else {"default_generation_settings": {"n_ctx": 4096}}).encode()
+        ok = self.headers.get("Authorization") == "Bearer new"
+        self.send_response(200 if ok else 401); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+s = HTTPServer(("127.0.0.1", int(a[a.index("--port") + 1])), H); threading.Thread(target=s.serve_forever, daemon=True).start()
+print(json.dumps({"event": "ready", "key": "new"}), flush=True)
+sys.stdin.read(); pathlib.Path(__file__).with_name("gone").write_text("x")
+"""
+
+
+@pytest.fixture
+def pc(tmp_path, monkeypatch):
+    if sys.platform == "win32":
+        pytest.skip("scripts stand in for ssh")
+    monkeypatch.setattr(plugins, "data_dir", lambda: tmp_path)
+    for name, code in (("ssh", SSH), ("hokusai", THERE)):
+        (tmp_path / name).write_text(f"#!{sys.executable}\n" + textwrap.dedent(code))
+        (tmp_path / name).chmod(0o755)
+    (tmp_path / "mode").write_text("ok")
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    return tmp_path
+
+
+def wait(f, seconds=5):
+    end = time.monotonic() + seconds
+    while not f() and time.monotonic() < end:
+        time.sleep(0.05)
+    return f()
+
+
+def test_starts_and_ends_the_model_there(pc):
+    assert [m["id"] for m in plugins.switch_on("remote-model", {"address": "me@pc"})] == ["big"]  # the odd name is left out
+    v = Volta(DEFAULTS, lambda *a, **k: None)
+    v._models = []
+    v.load(NAME)
+    assert v.away and v.link.key == "new" and v.ctx == 4096
+    v.close()
+    assert wait((pc / "gone").exists)
+
+
+def test_why_it_did_not_start(pc):
+    plugins.switch_on("remote-model", {"address": "me@pc"})
+    (pc / "mode").write_text("full")
+    with pytest.raises(plugins.PluginError, match="too big"):
+        plugins.connect(plugins.models()[0])
+    with pytest.raises(plugins.PluginError, match="Hokusai fehlt"):
+        plugins.switch_on("remote-model", {"address": "me@pc", "command": "/nowhere/hokusai"})
+
+
+def test_a_long_start_can_be_stopped(pc):
+    plugins.switch_on("remote-model", {"address": "me@pc"})
+    (pc / "mode").write_text("slow")
+    v = Volta(DEFAULTS, lambda *a, **k: None)
+    v._models = []
+    threading.Timer(0.5, v.stop.set).start()
+    t = time.monotonic()
+    assert v.ready(NAME) is False and time.monotonic() - t < 10 and v.link is None
+
+
+def test_attached_ends_with_the_connection(monkeypatch, capsys):
+    class Proc:
+        def poll(self):
+            return None
+
+    class Fake(serve.Server):
+        def load(self, name):
+            self.server = type("S", (), {"proc": Proc(), "stop": lambda s: done.append(name)})()
+
+        def fit(self, name):
+            pass
+    done, (r, w) = [], os.pipe()
+    monkeypatch.setattr(serve, "Server", Fake)
+    monkeypatch.setattr(serve, "another", lambda: False)
+    monkeypatch.setenv("ATELIER_LANG", "de")
+    t = threading.Thread(target=serve.attached, args=(DEFAULTS, "m", 1, None, "en", os.fdopen(r)))
+    t.start()
+    time.sleep(0.5)
+    assert t.is_alive() and not done
+    os.close(w)
+    t.join(5)
+    assert not t.is_alive() and done == ["m"]
+    assert json.loads(capsys.readouterr().out.splitlines()[0])["event"] == "ready"
+
+
+def test_list_is_only_json(capsys, monkeypatch):
+    monkeypatch.setattr(serve.Volta, "usable", lambda self: [{"name": "a", "rooms": [{"size": 8192, "fits": True}], "thinks": "no", "fits": True, "need_mb": 5}])
+    assert serve.offer(DEFAULTS) == 0
+    assert json.loads(capsys.readouterr().out)["models"][0]["ctx"] == 8192

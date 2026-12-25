@@ -1,10 +1,10 @@
 """Plugins: parts that only some people need. Each is a folder here with a plugin.toml and a plugin.py, and off until
 the user switches it on. The code of a plugin that is off is never imported.
 
-A plugin that brings models has three functions:
-    check(settings) -> [{"id", "ctx", "thinks"}]    the models it offers right now
-    connect(settings) -> link                       with .base_url, .key, .alive() and .stop()
-    offered(link) -> as check, over an open link
+A plugin that brings models has two functions:
+    check(settings) -> [{"id", "ctx", "thinks"}]            the models it offers right now
+    connect(settings, model id, began) -> link, models      link has .base_url, .key, .alive() and .stop(). began(link) is
+                                                            called at once, so that the user can stop a long start
 
 Only plugins that ship with Hokusai are read. Settings live in <data>/plugins.json, readable by the user alone.
 """
@@ -16,7 +16,7 @@ import json
 import os
 import tomllib
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from atelier.config import data_dir
 from atelier.hub import tr
@@ -69,7 +69,7 @@ def shown() -> list[dict[str, Any]]:
         s = have.get(name, {})
         values = s.get("settings") or {}
         out.append({"name": name, "title": m["title"], "about": m["about"], "rights": m["rights"], "on": bool(s.get("on")), "models": [x["id"] for x in s.get("models") or []],
-                    "fields": [{**f, "secret": bool(f.get("secret")), "set": bool(values.get(f["key"])), "value": "" if f.get("secret") else values.get(f["key"], "")} for f in m["field"]]})
+                    "fields": [{**f, "secret": bool(f.get("secret")), "optional": bool(f.get("optional")), "set": bool(values.get(f["key"])), "value": "" if f.get("secret") else values.get(f["key"], "")} for f in m["field"]]})
     return out
 
 
@@ -78,11 +78,11 @@ def switch_on(name: str, given: dict[str, Any]) -> list[dict[str, Any]]:
     m, old = _manifest(name), _read().get(name, {})
     known = old.get("settings") or {}
     settings = {f["key"]: str(given.get(f["key"]) or ("" if f["key"] in given and not f.get("secret") else known.get(f["key"], ""))).strip() for f in m["field"]}
-    if missing := [f["label"] for f in m["field"] if not settings[f["key"]]]:
+    if missing := [f["label"] for f in m["field"] if not settings[f["key"]] and not f.get("optional")]:
         raise PluginError(tr(f"Es fehlt: {', '.join(missing)}.", f"Missing: {', '.join(missing)}."))
     where = next((f["key"] for f in m["field"] if not f.get("secret")), None)
-    if where and known.get(where) and settings[where] != known[where] and not all(given.get(f["key"]) for f in m["field"] if f.get("secret")):
-        raise PluginError(tr("Neue Adresse: Gib auch den Schlüssel neu ein.", "New address: enter the key again as well."))  # a saved key never goes to another place
+    if where and settings[where] != known.get(where):  # a saved secret never goes to another place
+        settings.update({f["key"]: str(given.get(f["key"]) or "").strip() for f in m["field"] if f.get("secret")})
     _write(name, {"on": False, "settings": settings, "models": []})
     models = _code(name).check(settings)
     _write(name, {"on": True, "settings": settings, "models": models})
@@ -100,15 +100,13 @@ def models() -> list[dict[str, Any]]:
     return [{**x, "name": f"{x['id']}@{name}", "plugin": name, "title": m["title"]} for name, m in manifests().items() if have.get(name, {}).get("on") for x in have[name].get("models") or []]
 
 
-def connect(model: dict[str, Any]) -> tuple[Any, dict[str, Any]]:
+def connect(model: dict[str, Any], began: Callable[[Any], None] = lambda link: None) -> tuple[Any, dict[str, Any]]:
     """A link to this model, and what the other side says about it now."""
     name = model["plugin"]
     state = _read().get(name, {})
-    code = _code(name)
-    link = code.connect(state["settings"])
+    link, now = _code(name).connect(state["settings"], model["id"], began)
     try:
-        now = code.offered(link)
-        if now != state.get("models"):
+        if not any(x["id"] == model["id"] for x in now):  # a server of the user has another model now
             _write(name, {**state, "models": now})
         if found := next((x for x in now if x["id"] == model["id"]), None):
             return link, found

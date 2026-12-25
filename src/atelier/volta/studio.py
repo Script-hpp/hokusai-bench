@@ -57,7 +57,7 @@ class Volta(Studio):
     # -- models on other PCs (atelier.plugins) ----------------------------------------------
     def usable(self) -> list[dict]:
         """The models of this PC, then those of plugins. They need no memory here."""
-        return super().usable() + [{"name": m["name"], "need_mb": 0, "fits": True, "tight": False, "rank": 99, "tested": False, "thinks": m["thinks"], "sees": False,
+        return super().usable() + [{"name": m["name"], "need_mb": m.get("need_mb", 0), "fits": m.get("fits", True), "tight": False, "rank": 99, "tested": False, "thinks": m["thinks"], "sees": False,
                                     "rooms": [{"size": m["ctx"], "need_mb": 0, "fits": True}], "away": m["title"]} for m in plugins.models()]
 
     def info(self, name: str) -> dict:
@@ -76,9 +76,13 @@ class Volta(Studio):
         self.unload()  # never two models at the same time
         self.say("status", phase="load", model=name)
         try:
-            link, now = plugins.connect(model)
+            link, now = plugins.connect(model, lambda link: setattr(self, "loading", link))  # so that the user can stop it
         except plugins.PluginError as exc:
+            if self.stop.is_set():
+                raise Stopped from None
             raise Refused(str(exc)) from None
+        finally:
+            self.loading = None
         self.link, self.model, self.size, self.ctx = link, name, now["ctx"], now["ctx"]
         self.client = ChatClient(link.base_url, link.key, model["id"], timeout_s=600)
 

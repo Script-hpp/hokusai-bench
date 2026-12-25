@@ -981,6 +981,10 @@ def cmd_serve(args, cfg) -> int:
     from atelier.euler import studio as base
 
     base.emit = lambda *a, **k: None  # no JSON lines in the terminal
+    if args.list:
+        return serve.offer(cfg)
+    if args.attached:
+        return serve.attached(cfg, args.model or "", args.port, args.ctx, args.attached)
     return serve.run(cfg, args.model, args.port, args.ctx, lambda t: console.print(t, markup=False, highlight=False, soft_wrap=True))
 
 
@@ -992,7 +996,7 @@ def cmd_plugins(args, cfg) -> int:
             from getpass import getpass
             given = {}
             for f in next((p["fields"] for p in plugins.shown() if p["name"] == args.name), []):
-                keep = " (leer: wie bisher)" if f["set"] else ""
+                keep = " (leer: wie bisher)" if f["set"] else " (leer lassen geht)" if f["optional"] else ""
                 given[f["key"]] = getpass(f"{f['label']}{keep}: ") if f["secret"] else input(f"{f['label']}{keep}, {f['hint']}: ") or f["value"]
             found = plugins.switch_on(args.name, given)
             console.print(f"Eingeschaltet. Modelle: {', '.join(m['id'] for m in found) or 'keine'}", markup=False)
@@ -1186,6 +1190,8 @@ def build_parser() -> argparse.ArgumentParser:
     se.add_argument("model", nargs="?", help="Name des Modells (Standard: Darwins Wahl oder das beste, das passt)")
     se.add_argument("--port", type=int, default=11500)
     se.add_argument("--ctx", type=int, help="Kontext in Tokens (Standard: 32768)")
+    se.add_argument("--list", action="store_true", help="für Volta auf einem anderen PC: die Modelle als JSON")
+    se.add_argument("--attached", metavar="SPRACHE", choices=["de", "en"], help="für Volta auf einem anderen PC: endet mit der Verbindung")
     se.set_defaults(fn=cmd_serve)
 
     pl = sub.add_parser("plugins", help="Zusätze ein- und ausschalten, zum Beispiel ein Modell auf einem anderen PC")
@@ -1236,6 +1242,6 @@ def main(argv: list[str] | None = None) -> None:
     if args.cmd != "mcp":
         from atelier.power import stay_awake
         stay_awake()
-    if args.cmd not in ("mcp",) and getattr(args, "json", None) not in (True, "-") and args.cmd != "volta":
+    if args.cmd not in ("mcp",) and getattr(args, "json", None) not in (True, "-") and args.cmd != "volta" and not (args.cmd == "serve" and (args.list or args.attached)):
         banner()
     sys.exit(args.fn(args, cfg))

@@ -466,15 +466,15 @@ window.voltaView = (root, { send, project = "", models = [], hints = [], actions
   };
   const showPlugs = e => {
     if (e.problem) { plugSay.hidden = false; plugSay.className = "vo-connsay bad"; plugSay.textContent = e.problem; plugs.querySelectorAll("button").forEach(b => { b.disabled = false; }); return; } // what was typed stays
-    plugSay.hidden = e.does !== "on"; plugSay.className = "vo-connsay"; plugSay.textContent = "Connected. Choose the model in the list below the message.";
+    plugSay.hidden = e.does !== "on"; plugSay.className = "vo-connsay"; plugSay.textContent = "Connected. Choose a model in the list below the message. It starts on the other PC with your next order.";
     plugs.replaceChildren(...e.plugins.map(p => {
       const inputs = p.fields.map(f => { const i = field("input", f.label, { type: f.secret ? "password" : "text", autocomplete: "off", value: f.value, placeholder: f.secret && f.set ? "Key is saved. Type to change it" : f.hint }); i.dataset.key = f.key; return i; });
       const form = make("form", { className: "vo-connf", onsubmit: ev => { ev.preventDefault(); plugin("on", p.name, Object.fromEntries(inputs.map(i => [i.dataset.key, i.value]))); } },
-        ...inputs.flatMap((i, n) => [make("label", { textContent: p.fields[n].label }), i]), make("p", { textContent: p.rights }),
+        ...inputs.flatMap((i, n) => [make("label", { textContent: p.fields[n].label + (p.fields[n].optional ? " (optional)" : "") }), i]), make("p", { textContent: p.rights }),
         make("div", { className: "vo-connb" }, make("button", { type: "submit", className: "primary", textContent: p.on ? "Connect again" : "Connect" }),
           ...(p.on ? [make("button", { type: "button", className: "ghost", textContent: "Switch off", onclick: () => plugin("off", p.name) })] : []),
           ...(p.fields.some(f => f.set) ? [make("button", { type: "button", className: "ghost", textContent: "Forget", title: "Switch off and delete address and key", onclick: () => plugin("forget", p.name) })] : [])));
-      return make("li", { className: p.on ? "ok" : "off" }, make("details", { open: e.does === "on" }, make("summary", {}, make("i"), make("div", {}, make("b", { textContent: p.title }), make("small", { textContent: p.on ? p.models.map(m => window.modelName(m).name).join(", ") : p.about })), make("span", { textContent: p.on ? "On" : "Off" })), form));
+      return make("li", { className: p.on ? "ok" : "off" }, make("details", { open: e.does === "on" }, make("summary", {}, make("i"), make("div", {}, make("b", { textContent: p.title }), make("small", { textContent: p.on ? `${p.models.length} model${p.models.length === 1 ? "" : "s"} on that PC` : p.about })), make("span", { textContent: p.on ? "On" : "Off" })), form));
     }));
   };
   toolsBody.append(make("div", { className: "vo-connh" }, make("div", {}, make("h3", { textContent: "Tools of other programs" }), make("p", { textContent: "Over MCP, for example your notes, a database, or Blender." })), addB), connForm, connSay, conns, offers, skillH, skillList, hookH, hookForm, hookSay, hooks, make("div", { className: "vo-connh vo-hookh" }, make("div", {}, make("h3", { textContent: "Plugins" }), make("p", { textContent: "Extras for Hokusai. Off until you switch them on." }))), plugSay, plugs, make("h3", { textContent: "Built in" }), toolsList);
