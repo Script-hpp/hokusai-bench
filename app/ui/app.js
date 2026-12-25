@@ -12,6 +12,7 @@ const TIERS = {
   M: "For PCs with 16 GB RAM",
   L: "For PCs with 32 GB RAM",
   XL: "For 64 GB RAM or a large GPU",
+  work: "The strongest one in our tests, for Volta and Euler (not part of the PC score)",
   jury: "Picture jury: rates drawings after a run (an estimate, not part of the PC score)",
 };
 const FIT = { ok: "Yes", tight: "Tight", too_big: "Too big", unknown: "Unknown" };
@@ -550,7 +551,7 @@ function pull(key, label, args, onDone, queue) {
     rerenderModels();
   }, ({ code, cancelled }, j) => {
     if (cancelled) toast(`${label}: stopped. Downloading again resumes where it stopped.`);
-    else if (code === 0) { if (key !== "first") toast(`${label}: downloaded and verified.`); loadProfile(); }
+    else if (code === 0) { if (key !== "first") toast(`${label}: downloaded, the file is complete.`); loadProfile(); }
     else toast(`${label}: ${j?.error || "download failed."}`, true);
     loadReference();
     rerenderModels();
@@ -747,23 +748,27 @@ $("#hf-form").addEventListener("submit", e => {
   searchHF($("#hf-query").value.trim());
 });
 
+/** Who published it (hub.trust). Says nothing about the quality of the model. */
+const sourceBadge = t => !t ? "" : t.level === "official" ? badge("ok", "✓ Official", "Published by the maker of the model")
+  : badge("ref", "✓ Verified", `The model of ${t.maker}, converted by a known publisher`);
+
 function renderHFResults() {
   const box = $("#hf-results");
   if (!state.hfLoaded) return;
   const res = state.hfResults;
   if (!res.length) { box.innerHTML = `<div class="muted">No models found.</div>`; return; }
-  const head = state.hfQuery ? "" : `<div class="muted small">Most downloaded</div>`;
+  const head = `<div class="muted small">${state.hfQuery ? "" : "Most downloaded. "}Known publishers come first. No mark: we do not know the publisher, or the model was changed.</div>`;
   box.innerHTML = head + res.map(r => {
     const job = state.jobs[pullJob(r.repo)];
     const locked = r.gated && !state.token?.set;
     const sel = state.hfRepo?.repo === r.repo ? " sel" : "";
     const act = job ? `${progressCell(job)}${cancelBtn(pullJob(r.repo))}`
-      : `<button class="small ghost" data-versions="${esc(r.repo)}" title="Pick a specific version (quantization)">Versions</button>
+      : `<button class="small ghost" data-versions="${esc(r.repo)}" title="Does it fit, and how fast would it be? Reads only the start of the files, no download.">Simulate<span class="on-pc"> on my PC</span></button>
       <button class="small" data-get="${esc(r.repo)}" ${locked ? "disabled" : ""}
         title="${locked ? "Needs a Hugging Face token and an accepted license" : "Picks the best version that fits your PC"}">Download</button>`;
     const [owner, name] = r.repo.split("/");
     return `<div class="item${sel}">
-      <div><div class="name">${esc(name.replace(/[-_.]?gguf$/i, ""))} <span class="owner">by ${esc(owner)}</span></div>
+      <div><div class="name">${esc(name.replace(/[-_.]?gguf$/i, ""))} <span class="owner">by ${esc(owner)}</span> ${sourceBadge(r.trust)}</div>
       <div class="meta" title="${esc(r.license || "license unknown")}">${new Intl.NumberFormat("en", { notation: "compact" }).format(r.downloads)} downloads${r.pipeline === "image-text-to-text" ? " · sees images" : ""}${r.gated ? " · login needed" : ""}</div></div>
       <div class="row-act">${act}</div></div>`;
   }).join("");
@@ -783,10 +788,18 @@ $("#hf-results").addEventListener("click", async e => {
   renderHFResults();
   renderFiles();
   try {
+    const sim = (await bench(["darwin", "--json", repo])).find(l => l.event === "versions");
+    if (sim?.versions.length) {
+      if (state.hfRepo?.repo === repo) { state.hfRepo = { ...sim, sim: true, revision: "main" }; renderFiles(); }
+      return;
+    }
+  } catch { /* the files cannot be read this way: show the plain list */ }
+  if (state.hfRepo?.repo !== repo) return;
+  try {
     const [info] = await bench(["models", "--json", "files", repo]);
     if (state.hfRepo?.repo === repo) state.hfRepo = info;
   } catch (err) {
-    state.hfRepo = { repo, error: String(err) };
+    if (state.hfRepo?.repo === repo) state.hfRepo = { repo, error: String(err) };
   }
   renderFiles();
 });
@@ -801,6 +814,28 @@ function recommended(all) {
   return ok.length ? ok[ok.length - 1] : (sensible[0] || models[0]);
 }
 
+const simName = repo => repo.split("/")[1].replace(/[-_.]?gguf$/i, "");
+const SIM_LOSS = { none: "As good as the original", small: "Loses very little", clear: "Loses quality you can notice", heavy: "Loses a lot" };
+/** A model that is not on this PC: does it fit, how fast, how good. Speed is a range unless this version was measured here. */
+function simulation(info) {
+  const all = info.versions, best = info.best, g = mb => (mb / 1024).toFixed(0), locked = state.hfResults.find(r => r.repo === info.repo)?.gated && !state.token?.set;
+  const short = v => v.quant.replace(/^UD-/, "");
+  const get = (v, cls) => { const key = info.repo + "|" + v.name, job = state.jobs[pullJob(key)];
+    return job ? progressCell(job) + cancelBtn(pullJob(key)) : `<button class="${cls}" data-file="${esc(v.name)}" ${locked ? `disabled title="Needs a Hugging Face token and an accepted license"` : ""}>Download${cls === "primary" ? ` ${esc(short(v))} · ${gb(v.size)}` : ""}</button>`; };
+  const v = best ?? [...all].sort((a, b) => a.need_mb - b.need_mb)[0], share = Math.min(1, v.need_mb / (info.total_mb || v.need_mb));
+  const [lo, hi] = v.tps_source === "measured" ? [v.tps, v.tps] : [v.tps * .75, v.tps * 1.25].map(Math.round);
+  const pace = !v.tps ? "" : lo > 12 ? "faster than you can read" : hi < 5 ? "slow, you will wait" : "about as fast as you read";
+  const row = (name, value, note) => `<div><dt>${name}</dt><dd><b>${value}</b><span>${note}</span></dd></div>`;
+  return `<div class="sim"><h3>${esc(simName(info.repo))}</h3>
+    <p class="sim-say ${best ? "yes" : "no"}">${best ? "Fits your PC" : "Too big for your PC"}</p>
+    <div class="sim-bar"><i class="${best ? "" : "over"}" style="width:${share * 100}%"></i></div>
+    <dl>${row("Memory", `${g(v.need_mb)} of ${g(info.total_mb)} GB`, best ? "with room for the chat" : `even the smallest version, ${esc(short(v))}`)}
+    ${best ? row("Speed", !v.tps ? "Not known yet" : lo === hi ? `${Math.round(lo)} tok/s` : `about ${lo} to ${hi} tok/s`, !v.tps ? "Run Optimize once, then this can be estimated" : `${pace}, ${v.tps_source === "measured" ? "measured here" : v.tps_source === "estimate" ? "estimated from another version you have" : `estimated from ${info.pace_from} model${info.pace_from === 1 ? "" : "s"} measured here`}`)
+      + row("Quality", esc(short(v)), `${SIM_LOSS[v.grade]}, estimated from the file`) : ""}</dl>
+    ${best ? `<div class="row">${get(v, "primary")}</div>` : ""}
+    <details${info.open ? " open" : ""}><summary>${all.length} version${all.length === 1 ? "" : "s"}</summary>${all.map(x => `<div class="sim-v"><b>${esc(short(x))}</b><span>${gb(x.size)}${x.fits && x.tps ? ` · ~${Math.round(x.tps)} tok/s` : ""}</span>${x.fits ? "" : badge("too_big", "Too big")}<span class="row-act">${get(x, "small")}</span></div>`).join("")}</details></div>`;
+}
+
 function renderFiles() {
   const box = $("#hf-files");
   const info = state.hfRepo;
@@ -808,7 +843,8 @@ function renderFiles() {
     box.innerHTML = "";
     return;
   }
-  if (info.loading) { box.innerHTML = `<div class="muted">Loading versions of ${esc(info.repo)} …</div>`; return; }
+  if (info.loading) { box.innerHTML = `<div class="sim"><h3>${esc(simName(info.repo))}</h3><p class="muted">Simulating it on your PC. This takes a few seconds, nothing is downloaded.</p><i class="sk w80"></i><i class="sk w40"></i></div>`; return; }
+  if (info.sim) { box.innerHTML = simulation(info); return; }
   if (info.error) { box.innerHTML = `<div class="muted">${esc(info.error)}</div>`; return; }
   const models = info.files.filter(f => f.kind === "model");
   const locked = info.gated && !state.token?.set;
@@ -826,6 +862,7 @@ function renderFiles() {
     }).join("") : `<div class="muted">No GGUF model file in this repo.</div>`);
 }
 
+$("#hf-files").addEventListener("toggle", e => { if (state.hfRepo?.sim) state.hfRepo.open = e.target.open; }, true); // stays open while a download redraws the panel
 $("#hf-files").addEventListener("click", e => {
   const b = e.target.closest("[data-file]");
   if (!b) return;

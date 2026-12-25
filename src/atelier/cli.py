@@ -473,9 +473,9 @@ def _gb(n: int) -> str:
     return f"{n / 2**30:.1f} GB" if n >= 2**30 else f"{n / 2**20:.0f} MB"
 
 
-def _fit_cell(size: int, cfg: dict) -> str:
+def _fit_cell(size: int, cfg: dict, table: int = 0) -> str:
     from atelier.models import FIT_TEXT, fit
-    f = fit(size, cfg)
+    f = fit(size, cfg, cpu_tensor_bytes=table)
     return f"[{FIT_STYLE[f['level']]}]{FIT_TEXT[f['level']]}[/]"
 
 
@@ -497,7 +497,7 @@ def cmd_models(args, cfg) -> int:
                                            force=getattr(args, "all", False))
             if args.json:
                 for r in rows:
-                    r["fit"] = models.fit(r["size"], cfg)
+                    r["fit"] = models.fit(r["size"], cfg, cpu_tensor_bytes=r["table"])
                 _jsonl({"event": "reference", "version": ref["version"], "hash": ref["hash"], "models": rows,
                         "download_dir": str(models.download_dir(cfg)), "token": hub.token_status(),
                         "memory": models.pc_memory()})
@@ -506,7 +506,7 @@ def cmd_models(args, cfg) -> int:
             for col in ("ID", "Stufe", "Art", "Größe", "Passt", "Status", "Schnell"):
                 t.add_column(col)
             for r in rows:
-                t.add_row(r["id"], r["tier"], r["kind"], _gb(r["size"]), _fit_cell(r["size"], cfg),
+                t.add_row(r["id"], r["tier"], r["kind"], _gb(r["size"]), _fit_cell(r["size"], cfg, r["table"]),
                           STATUS_TEXT[r["status"]], "✓" if r["quick"] else "")
             console.print(t)
             console.print(memory_line(models.pc_memory()))
@@ -521,10 +521,10 @@ def cmd_models(args, cfg) -> int:
                 _jsonl({"event": "search", "results": hits})
                 return 0
             t = Table(title=f"GGUF auf Hugging Face: {' '.join(args.query) or 'beliebteste'}", title_justify="left")
-            for col in ("Repo", "Downloads", "Likes", "Lizenz", "Stand", ""):
+            for col in ("Repo", "Herkunft", "Downloads", "Likes", "Lizenz", "Stand", ""):
                 t.add_column(col)
             for h in hits:
-                t.add_row(h["repo"], f"{h['downloads']:,}".replace(",", "."), str(h["likes"]), h["license"] or "–",
+                t.add_row(h["repo"], {"official": "[green]Hersteller[/]", "verified": "[green]geprüft[/]"}.get((h["trust"] or {}).get("level"), "–"), f"{h['downloads']:,}".replace(",", "."), str(h["likes"]), h["license"] or "–",
                           h["updated"], "[red]gesperrt[/]" if h["gated"] else "")
             console.print(t)
             console.print("[dim]Dateien ansehen: bench models files <repo>[/]")
@@ -913,12 +913,16 @@ def cmd_darwin(args, cfg) -> int:
         else:
             console.print(f"[red]{exc}[/]")
         return 1
-    known = darwin.measured_here(repo, profile, tuning.TuningStore()) if profile.get("llama_cpp") else {}
-    rows = darwin.rank(found, cfg, models.memory(), args.wish, known)
+    store, memory = tuning.TuningStore(), models.memory()
+    known = darwin.measured_here(repo, profile, store) if profile.get("llama_cpp") else {}
+    level, others = darwin.pace(profile, store, memory, any(v["moe"] for v in found)) if profile.get("llama_cpp") else (None, 0)
+    rows = darwin.rank(found, cfg, memory, args.wish, known, level)
     best = rows[0] if rows and rows[0]["fits"] else None
     why = darwin.reason(best, rows) if best else hub.tr("Keine Version passt bequem auf diesen PC.", "No version fits this PC comfortably.")
     if args.json:
-        print(json.dumps({"event": "versions", "repo": repo, "wish": args.wish, "best": best, "why": why, "versions": rows}, ensure_ascii=False))
+        print(json.dumps({"event": "versions", "repo": repo, "wish": args.wish, "best": best, "why": why, "versions": rows,
+                          "total_mb": int(memory.get("ram_total_mb") or 0) + (0 if memory.get("unified") else sum(int(g.get("vram_total_mb") or 0) for g in memory.get("gpus") or [])),
+                          "pace_from": others}, ensure_ascii=False))
         return 0
     words = {"none": "kaum", "small": "wenig", "clear": "deutlich", "heavy": "stark"}
     t = Table(title=f"{repo} · Wunsch: {args.wish}")

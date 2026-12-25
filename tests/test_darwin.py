@@ -110,3 +110,11 @@ def test_quality_comes_from_our_tests_or_is_missing():
     got = darwin.quality(["qwen3.6-35b-a3b", "qwen4-35b-a3b-ud-q2_k_xl", "somebody-7b"])
     assert len(got["qwen3.6-35b-a3b"]["tasks"]) >= 8 and got["qwen4-35b-a3b-ud-q2_k_xl"]["place"] == 1
     assert got["somebody-7b"] == {"tasks": {}, "place": None, "of": 7}
+
+
+def test_speed_of_an_unknown_model_comes_from_models_measured_here():
+    memory = {"unified": True, "ram_total_mb": 31443, "gpus": []}
+    slow, fast = (darwin.rank(VERSIONS, load_config(), memory, pace_=p)[0] for p in (0.8, 1.2))
+    assert slow["tps_source"] == "similar" and fast["tps"] == pytest.approx(slow["tps"] * 1.5, rel=0.02)
+    known = darwin.rank(VERSIONS, load_config(), memory, measured={"Q3": 34.1}, pace_=9.0)   # its own versions count more
+    assert known == darwin.rank(VERSIONS, load_config(), memory, measured={"Q3": 34.1})

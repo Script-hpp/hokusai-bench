@@ -254,6 +254,12 @@ tr.group .muted { font-weight: 400; }
 #hf-results .item { border: none; border-top: 1px solid var(--line); border-radius: 0; padding: 10px 0; background: none; }
 #hf-results { gap: 0; }
 #hf-files:empty { display: none; }
+.split:has(.sim) .on-pc { display: none; } #hf-results .row-act button { white-space: nowrap; }
+.sim { position: sticky; top: 0; padding: 20px 22px; border-radius: 14px; background: var(--side); } .sim h3 { margin: 0; font-size: 15px; font-weight: 600; text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
+.sim-say { margin: 4px 0 12px; font-size: 24px; font-weight: 600; letter-spacing: -.015em; } .sim-say.yes { color: var(--good); } .sim-say.no { color: var(--bad); }
+.sim-bar { height: 8px; border-radius: 4px; background: var(--sunken); overflow: hidden; } .sim-bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); } .sim-bar i.over { background: var(--bad); }
+.sim dl { display: grid; gap: 12px; margin: 16px 0; } .sim dl div { display: grid; grid-template-columns: 76px 1fr; } .sim dt { color: var(--muted); } .sim dd { margin: 0; display: grid; } .sim dd b { font-weight: 600; } .sim dd span { font-size: 12.5px; color: var(--muted); }
+.sim details { margin-top: 14px; } .sim summary { cursor: pointer; color: var(--muted); } .sim-v { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; } .sim-v > span:nth-child(2) { color: var(--muted); } .sim-v .row-act { margin-left: auto; }
 .split:has(#hf-files:empty) { grid-template-columns: 1fr; }
 .token-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 .token-form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import math
+import statistics
 import threading
 import time
 from pathlib import Path
@@ -20,6 +21,7 @@ from typing import Any, Callable
 
 from atelier import hub, models, quantpeek
 from atelier.config import data_dir
+from atelier.detect.gguf import GGUFError
 
 # KL divergence per unit of noise. Measured 2026-12-24 with quant.kld's text, Qwen3.6 35B A3B against its
 # Q4_K_XL: Q4_K_S 37, IQ4_XS 39, Q3_K_XL 30.
@@ -58,15 +60,16 @@ def token_ms(v: dict[str, Any], vram_mb: int) -> float:
 
 
 def rank(versions: list[dict[str, Any]], cfg: dict, memory: dict[str, Any], wish: str = "balanced",
-         measured: dict[str, float] | None = None) -> list[dict[str, Any]]:
+         measured: dict[str, float] | None = None, pace_: float | None = None) -> list[dict[str, Any]]:
     """versions: quantpeek summaries with `quant` and `name`. measured: quant -> tokens per second on this PC.
+    pace_: how this PC did with other models (see `pace`), used when no version of this one was measured.
 
     Best version first, then the others that fit, then those that do not."""
     vram = 0 if memory.get("unified") else sum(int(g.get("vram_free_mb") or g.get("vram_total_mb") or 0) for g in memory.get("gpus") or [])
     total = int(memory.get("ram_total_mb") or 0) + vram
     measured = measured or {}
     known = [measured[v["quant"]] * token_ms(v, vram) / 1000 for v in versions if measured.get(v["quant"])]
-    level = sum(known) / len(known) if known else None
+    level = sum(known) / len(known) if known else pace_
     out = []
     for v in versions:
         ms, loss = token_ms(v, vram), v["noise"] * KLD_PER_NOISE
@@ -77,7 +80,7 @@ def rank(versions: list[dict[str, Any]], cfg: dict, memory: dict[str, Any], wish
                     "card_mb": round(p["card"] / 2**20), "ram_mb": round(p["ram"] / 2**20),
                     "loss": round(loss, 4), "grade": grade(loss),
                     "tps": measured.get(v["quant"]) or (round(1000 / ms * level, 1) if level else None),
-                    "tps_source": "measured" if measured.get(v["quant"]) else "estimate" if level else None,
+                    "tps_source": "measured" if measured.get(v["quant"]) else "estimate" if known else "similar" if level else None,
                     "cost": ms * math.exp(WISHES[wish] * loss)})
     return sorted(out, key=lambda r: (not r["fits"], r["cost"]))
 
@@ -121,6 +124,29 @@ def measured_here(repo: str, profile: dict[str, Any], store: Any) -> dict[str, f
         if tps and g.get("quant"):
             out[g["quant"]] = round(tps, 1)
     return out
+
+
+def pace(profile: dict[str, Any], store: Any, memory: dict[str, Any], moe: bool) -> tuple[float | None, int]:
+    """Measured speed of the models on this PC compared with the formula, and how many models that comes from.
+    Middle value of models of the same kind. On the laptop this was made on (2026-12-25, nine models) they lie
+    between 1.12 and 1.37 (dense) and between 0.80 and 1.11 (experts), so about 20 percent around the middle."""
+    from atelier import tuning
+    vram = 0 if memory.get("unified") else sum(int(g.get("vram_free_mb") or g.get("vram_total_mb") or 0) for g in memory.get("gpus") or [])
+    found: list[tuple[bool, float]] = []
+    for g in profile.get("models") or []:
+        if not g.get("path"):
+            continue
+        t = store.get(tuning.model_key(g, profile["llama_cpp"], profile["device_profile_hash"]))
+        tps = ((t or {}).get("chosen") or {}).get("tg_tps")
+        if not tps:
+            continue
+        try:
+            v = quantpeek.peek_local([Path(p) for p in g.get("split_files") or [g["path"]]])
+        except (OSError, GGUFError):
+            continue
+        found.append((v["moe"], tps * token_ms(v, vram) / 1000))
+    levels = sorted([x for kind, x in found if kind == moe] or [x for _, x in found])
+    return (statistics.median(levels) if levels else None), len(levels)
 
 
 def versions(repo: str, c: Any = None) -> list[dict[str, Any]]:

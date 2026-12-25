@@ -5,7 +5,7 @@
 # Nur frei ladbare Modelle (kein Hugging-Face-Login, keine Lizenz-Sperre).
 # Stufen: XS (jeder PC, nur CPU) · S (8–16 GB) · M (16 GB) · L (32 GB, Bezugsgerät) · XL (64 GB / große GPU).
 
-version = 2
+version = 3
 
 [[model]]
 id = "qwen3-1.7b"
@@ -153,6 +153,30 @@ file = "gpt-oss-120b-MXFP4.gguf"
 sha256 = "582bd40f6886200101f4c4ed9f25f3fe80cc14c86e9e2b37746cd8904a0c622d"
 size = 63387346208
 license = "apache-2.0"
+
+# Arbeitsmodell: das stärkste Modell in unseren eigenen Tests. Gehört zum Starter-Set, zählt aber nicht zum
+# PC-Score, sonst wären ältere Ergebnisse nicht mehr vergleichbar. `parts`: weitere Teile derselben Datei.
+# `table`: Bytes der n-Gramm-Tabelle, sie wird nur bei Bedarf gelesen und nicht in den Speicher geladen.
+
+[[work]]
+id = "qwen4-35b-a3b-ud-iq2_s"
+tier = "work"
+kind = "moe"
+quick = true
+repo = "unsloth/Qwen4-35B-A3B-GGUF"
+revision = "3260a77d6f04ad2a5b227b1915b6a1d148140fad"
+file = "UD-IQ2_S/Qwen4-35B-A3B-UD-IQ2_S-00001-of-00002.gguf"
+sha256 = "b3564a9210e118b22a3062d741ab28a8e1038f6a94ae9b8e0ae3217cb368f8c4"
+size = 25540333856
+table = 11520258048
+mmproj = "mmproj-F16.gguf"
+mmproj_sha256 = "3805de49141d2695d7d399ec67766b9f9d9b5f7b00050c1f3e78b3793be77ac6"
+license = "apache-2.0"
+
+[[work.parts]]
+file = "UD-IQ2_S/Qwen4-35B-A3B-UD-IQ2_S-00002-of-00002.gguf"
+sha256 = "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+size = 11520258240
 
 # Jury: bewertet Bilder (Pixel-Art, 3D, SVG) nach dem Lauf, als Schätzung neben den Punkten.
 # Alle PCs nutzen dieselbe Jury, sonst sind Jury-Urteile nicht vergleichbar. Zählt nicht zum PC-Score.
