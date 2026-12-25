@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import socket
 import subprocess
@@ -49,6 +50,14 @@ def another() -> bool:
         return False
 
 
+def this_pc() -> list[str]:
+    """What a user wants to know about the PC that does the work. No name of the PC or of the user."""
+    from atelier import detect
+    m = detect.memory()
+    cards = [re.sub(r"^(NVIDIA|AMD|Intel)(\(R\))? (GeForce )?", "", str(g.get("name") or "")).replace(",", " ").strip() for g in m["gpus"]]
+    return [*(c for c in cards if c), *([f"{round(m['ram_total_mb'] / 1024)} GB RAM"] if m.get("ram_total_mb") else [])]
+
+
 class Server(Volta):
     def __init__(self, cfg: dict, port: int, ctx: int | None = None, once: bool = False):
         """once: a key for this run only, which is not saved."""
@@ -60,7 +69,7 @@ class Server(Volta):
         def at_port() -> Any:
             s = new()
             s.port, s.api_key = self.port, self.key
-            s.args = [*s.args, "--alias", name]
+            s.args = [*s.args, "--alias", name, "--tags", ",".join(this_pc())]  # only who has the key can read them
             return s
         return super().started(name, at_port)
 
@@ -126,7 +135,7 @@ def offer(cfg: dict) -> int:
     from atelier import darwin
     s = Volta(cfg, say=lambda *a, **k: None)
     here = [m for m in s.usable() if not m.get("away")]
-    tell("models", models=[{"id": m["name"], "ctx": max((r["size"] for r in m["rooms"] if r["fits"] and r["size"] <= s.wish()), default=0) or s.ctx, "thinks": m["thinks"],
+    tell("models", pc=this_pc(), models=[{"id": m["name"], "ctx": max((r["size"] for r in m["rooms"] if r["fits"] and r["size"] <= s.wish()), default=0) or s.ctx, "thinks": m["thinks"],
                             "fits": m["fits"], "need_mb": m["need_mb"], "chosen": m["name"] == darwin.chosen()} for m in here])
     return 0
 

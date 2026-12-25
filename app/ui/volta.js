@@ -50,7 +50,7 @@ window.voltaSign = name => {
   s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("class", "vo-ic"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", D[name]); s.append(p);
   return s;
 };
-window.voltaView = (root, { send, project = "", models = [], hints = [], actions = [], commands = {}, ask1 = async () => [], notes = false, start, ask = "What should change?" }) => {
+window.voltaView = (root, { send, project = "", path: folder = "", models = [], hints = [], actions = [], commands = {}, ask1 = async () => [], notes = false, start, ask = "What should change?" }) => {
   const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const ICON = { web: "M8 1.700a6.300 6.300 0 1 1 0 12.600a6.300 6.300 0 0 1 0-12.600zM1.700 8h12.600M8 1.700c2.200 2 2.900 4 2.900 6.300s-.7 4.300-2.900 6.300c-2.200-2-2.900-4-2.900-6.300s.7-4.300 2.900-6.300z", tool: "M5.500 1.500v3M10.500 1.500v3M3.500 4.500h9v3a4.500 4.500 0 0 1-9 0zM8 12v2.500", commit: "M8 5.200a2.800 2.800 0 1 1 0 5.600a2.800 2.800 0 0 1 0-5.600zM1.500 8h3.700M10.800 8h3.700", link: "M8 1.500a1.700 1.700 0 1 1 0 3.400a1.700 1.700 0 0 1 0-3.400zM8 11.100a1.700 1.700 0 1 1 0 3.400a1.700 1.700 0 0 1 0-3.400zM8 5v6", ask: "M2.500 3.500h11v7.500H7L4 13.500V11H2.500z", look: "M4 2h5l3 3v9H4zM9 2v3h3", change: "M3 13l.6-2.700L10.800 3a1.400 1.400 0 0 1 2.200 2.200L5.700 12.400z", check: "M2.500 3.500h11v9h-11zM5 6.500l2 1.700-2 1.700M8.500 10H11" };
   const NS = "http://www.w3.org/2000/svg";
@@ -112,7 +112,26 @@ window.voltaView = (root, { send, project = "", models = [], hints = [], actions
   chip.addEventListener("click", () => pop(wide.hidden));
   let wave = null, soon = 0, mine = false; // mine: the wave opened by itself because work began
   /** Not every model can think, and gpt-oss cannot stop. */
+  // Where the work happens, when the model is on another PC. No folder is shared: the other PC gets the conversation, and that holds what Volta read.
+  const whereBox = make("details", { className: "vo-where", hidden: true }), whereTop = make("summary"), whereIn = make("div");
+  whereBox.append(whereTop, whereIn);
+  let whereReady = false;
+  const where = () => {
+    const away = whereReady && model.item?.away;
+    whereBox.hidden = !away;
+    if (!away) return;
+    const s = window.plugins.state(away), pc = s.now?.pc?.[0] ?? "Other PC", [cls, word] = s.problem ? ["bad", "Not reachable"] : busy ? ["busy", "Working"] : !s.now ? ["", "Checking"] : s.now.busy ? ["busy", "Busy"] : ["ok", "Ready"];
+    const files = [...new Set([...nodes.values()].filter(n => n.path && ["look", "change"].includes(n.kind)).map(n => n.path))];
+    const side = (sign, head, text, more) => make("span", { className: "vo-side1 " + more }, sign, make("span", {}, make("small", { textContent: head }), make("b", { textContent: text })));
+    whereTop.replaceChildren(side(window.voltaSign("folder"), "Files: this PC", project || "This folder", ""), make("span", { className: "vo-to", textContent: "→", ariaHidden: "true" }), side(make("i"), `Model: ${word}`, pc, cls));
+    whereIn.replaceChildren(make("div", {}, make("h4", { textContent: "Stays on this PC" }), make("p", { textContent: "The folder and every command. The other PC cannot open them." }), make("code", { textContent: folder })),
+      make("div", {}, make("h4", { textContent: "The other PC gets" }), make("p", { textContent: "This chat: your messages, what Volta reads, and what its commands print." }),
+        ...(files.length ? [make("p", { textContent: `${files.length} file${files.length === 1 ? "" : "s"} of this chat so far, whole or in parts:` }), make("ul", {}, ...files.slice(-12).map(f => make("li", {}, make("code", { textContent: f })))), ...(files.length > 12 ? [make("p", { textContent: `and ${files.length - 12} more` })] : [])] : [make("p", { textContent: "No file yet." })])),
+      ...(s.problem ? [make("p", { className: "bad", textContent: s.problem })] : []), make("button", { type: "button", className: "small", textContent: "Show the other PC", onclick: () => window.show("plugins") }));
+  };
+  const whereT = setInterval(() => { if (!root.contains(whereBox)) return clearInterval(whereT); if (!document.hidden && root.classList.contains("active")) where(); }, 10000);
   const thinkable = () => {
+    where();
     const can = model.item?.thinks ?? "switch";
     chip.hidden = can === "no";
     LEVELS[1].s = can === "effort" ? "Thinks as little as this model can." : "No thinking. Fastest, good for small, clear changes.";
@@ -253,7 +272,7 @@ window.voltaView = (root, { send, project = "", models = [], hints = [], actions
   const how = make("p", { className: "vo-how", hidden: true, textContent: "Read it from top to bottom. A line means: this led to that. Click a card to see what happened there." });
   const tip = make("p", { className: "vo-tip", hidden: true }); // above the field, so it also shows when the wave is closed
   const st = make("div", { className: "vo-st" },
-    make("div", { className: "vo-talk" }, log, make("div", { className: "vo-foot" }, tip, box)),
+    make("div", { className: "vo-talk" }, whereBox, log, make("div", { className: "vo-foot" }, tip, box)),
     make("div", { className: "vo-map" }, how, make("div", { className: "vo-sea" }, none, flow), story, info));
   root.replaceChildren(make("header", { className: "eu-top" }, title, make("div", { className: "actions" }, ...actions, tabs)), st);
   const warn = wide.querySelector(".vo-warn"), leveled = l => { warn.hidden = l !== 4 || busy; };
@@ -749,7 +768,7 @@ window.voltaView = (root, { send, project = "", models = [], hints = [], actions
   const waiting = new Map(); // messages that Volta has not read yet
   const setBusy = b => {
     clearInterval(tips); tip.hidden = true; told2 = 0;
-    if (b) { since = Date.now(); tips = setInterval(() => tip.isConnected ? suggest() : clearInterval(tips), 3000); } busy = b; face();
+    if (b) { since = Date.now(); tips = setInterval(() => tip.isConnected ? suggest() : clearInterval(tips), 3000); } busy = b; face(); where();
     if (!wave) return;
     wave.busy(b);
     clearTimeout(soon); // an old conversation is played back at once, the wave must not open for that
@@ -920,6 +939,7 @@ window.voltaView = (root, { send, project = "", models = [], hints = [], actions
       draw(); down(); follow(e.id);
       if (n.state !== "run" && (n.kind === "change" || n.kind === "check" || n.kind === "commit")) stale();
       if (isDoc(n) && n.state !== before) wrote(n);
+      if (n.path && n.state !== before) where();
     },
     tail(e) { const n = nodes.get(e.id); if (n?.row && n.state === "run") { n.row.querySelector(n.call ? "small" : "span").textContent = e.text; const s = n.el.querySelector("small"); if (s) s.textContent = e.text; } },
     ask(e) {
@@ -987,5 +1007,6 @@ window.voltaView = (root, { send, project = "", models = [], hints = [], actions
   new ResizeObserver(() => { if (atEnd) down(); }).observe(log);
   listDocs(); stale();
   if (hints.length) starters = add(make("div", { className: "eu-chips" }, ...hints.map(h => make("button", { type: "button", textContent: h, onclick: () => { text.value = h; box.requestSubmit(); } }))));
-  return { on: e => on[e.event]?.(e), leave: unpile, left: unpiled, pick, setModels: (list, best) => { model.set(list, best); thinkable(); }, use: name => { model.value = name; thinkable(); }, focus: () => text.focus(), get busy() { return busy; } };
+  whereReady = true;
+  return { where, on: e => on[e.event]?.(e), leave: unpile, left: unpiled, pick, setModels: (list, best) => { model.set(list, best); thinkable(); }, use: name => { model.value = name; thinkable(); }, focus: () => text.focus(), get busy() { return busy; } };
 };

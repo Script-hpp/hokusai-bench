@@ -11,6 +11,7 @@ A plugin that brings models has two functions:
 A plugin that offers a model of this PC to others has `share = "…"` (the words on the button) in plugin.toml and:
     share(port, key, seed) -> link                          link has .code, which the user gives to the other PC, .alive()
                                                             and .stop(). The same seed gives the same code
+It may have `look(settings) -> {"pc": [words], "ms", "busy", "models": [{"id", "ctx", "gb"}]}`: how the other side is doing now.
 helper(command) starts a program that ends together with Hokusai.
 
 Settings live in <data>/plugins.json, readable by the user alone.
@@ -186,6 +187,12 @@ def switch_on(name: str, given: dict[str, Any]) -> list[dict[str, Any]]:
     models = _code(name).check(settings)
     _write(name, {**rest, "on": True, "settings": settings, "models": models})
     return models
+
+
+def look(name: str) -> dict[str, Any] | None:
+    """How the other PC is doing now. Asks it, so this can take seconds. None: the plugin cannot tell."""
+    state, code = _read().get(name, {}), _code(name)
+    return code.look(state["settings"]) if state.get("on") and hasattr(code, "look") else None
 
 
 def switch_off(name: str) -> None:

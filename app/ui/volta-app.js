@@ -79,7 +79,7 @@ window.volta = (() => {
   const CHOICE = "volta-model"; // what the user chose: it stays for every chat, also after a restart
   const setModels = () => { const names = (info?.models ?? []).map(m => window.modelName(m.name).name); view?.setModels((info?.models ?? []).map(m => {
     const { name, build } = window.modelName(m.name), gb = Math.max(1, Math.round(m.need_mb / 1024));
-    return { value: m.name, name, short: m.away ? `${name} · other PC` : build && names.filter(n => n === name).length > 1 ? `${name} · ${build}` : name, logo: m.name, off: !m.fits, thinks: m.thinks, sees: m.sees,
+    return { value: m.name, name, away: m.away && m.name.split("@")[1], short: m.away ? `${name} · other PC` : build && names.filter(n => n === name).length > 1 ? `${name} · ${build}` : name, logo: m.name, off: !m.fits, thinks: m.thinks, sees: m.sees,
       note: m.away ? [build, m.fits ? "runs on another PC" : `needs ${Math.ceil(m.need_mb / 1024)} GB free on the other PC`].filter(Boolean).join(" · ") : [build, m.fits ? `${gb} GB` : `${build ? "needs" : "Needs"} ${Math.ceil(m.need_mb / 1024)} GB free`, m.sees ? "sees pictures" : "", m.fits && m.tight ? "memory gets tight" : ""].filter(Boolean).join(" · "),
       darwin: m.name === info.darwin,
       tag: m.name === info.darwin ? `Darwin's choice${m.name === loaded ? ", loaded" : ""}` : m.name === loaded ? "Loaded" : m.name === info.best ? "Best fit" : "" };
@@ -92,6 +92,8 @@ window.volta = (() => {
   const on = {
     hello(e) { info = e; loaded = e.loaded; free = e.free_mb; stat(); if (e.now) now = e.now; if (view) setModels(); else if (entered) choose(); sidebar(); },
     plugins(e) { shares = !!e.shared; window.plugins.on(e); if (e.does && !working) send({ op: "hello" }); }, // its models come or go
+    plugin_pc(e) { window.plugins.pc(e); view?.where(); },
+    spent(e) { window.plugins.rate(loaded, e.rate); view?.on(e); },
     folder(e) { dirs = e; if (!view) choose(); },
     status(e) {
       if (e.phase === "load") { if (!e.again) next = { model: e.model, at: Date.now() }; e = { ...e, last: +localStorage.getItem("load " + e.model) || 0 }; }
@@ -153,6 +155,7 @@ window.volta = (() => {
     },
     get working() { return working; },
     get shares() { return shares; },
+    get loaded() { return loaded; },
     get models() { return info?.models ?? []; },
     get best() { return localStorage.getItem(CHOICE) ?? info?.best; },
     /** For the Plugins page. Sharing loads a model here, so everything else gives its memory back first. */
