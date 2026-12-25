@@ -65,6 +65,58 @@ class Server(Volta):
         return super().started(name, at_port)
 
 
+class Share:
+    """A model of this PC for another one, through a plugin that gives out a code. The server itself stays closed to
+    the network and wants the key that is in the code."""
+
+    def __init__(self, cfg: dict, plugin: str, model: str, fresh: bool = False, stopped: Callable[[], bool] = lambda: False):
+        from atelier import plugins
+        keys = plugins.share_keys(plugin, fresh)
+        if another():
+            raise Refused(tr("Es ist schon ein Modell geladen. Entlade es zuerst.", "A model is loaded already. Unload it first."))
+        self.plugin, self.model, self.link = plugin, model, None
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        self.server, over = Server(cfg, port, once=True), threading.Event()
+        self.server.key = keys["key"]
+        if not any(m["name"] == model for m in self.server.models()):
+            raise Refused(tr("Dieses Modell liegt nicht auf diesem PC.", "This model is not on this PC."))
+
+        def watch() -> None:
+            while not over.wait(0.2):
+                if stopped():
+                    self.server.stop.set()
+                    if self.server.loading:
+                        self.server.loading.stop()
+        threading.Thread(target=watch, daemon=True).start()
+        try:
+            self.server.fit(model)
+            self.server.load(model)
+            self.link = plugins.share(plugin, port, keys)
+        except BaseException as exc:
+            self.stop()
+            if stopped():
+                raise Refused(tr("Abgebrochen.", "Stopped.")) from None
+            if isinstance(exc, plugins.PluginError):
+                raise Refused(str(exc)) from None
+            raise
+        finally:
+            over.set()
+
+    @property
+    def code(self) -> str:
+        return self.link.code
+
+    def alive(self) -> bool:
+        return bool(self.link and self.link.alive() and self.server.server and self.server.server.proc.poll() is None)
+
+    def stop(self) -> None:
+        if self.link:
+            self.link.stop()
+        self.server.close()
+
+
 def tell(event: str, **data: Any) -> None:
     print(json.dumps({"event": event, **data}), flush=True)
 

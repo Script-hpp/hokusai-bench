@@ -1,5 +1,5 @@
 """Plugins: parts that only some people need. Hokusai ships none. The user adds one from the list in our own repository
-(github.com/Script-hpp/hokusai-plugins), then switches it on. Nothing is asked over the network before "add".
+(github.com/Script-hpp/hokusai-plugins), then switches it on. GitHub is asked only when the user opens the Plugins page or runs `bench plugins find`.
 
 A plugin is a folder in <data>/plugins with a plugin.toml and a plugin.py. It runs with the same rights as Hokusai, so only
 that list is read, and every file must have the checksum of the list. The code of a plugin that is off is never run.
@@ -8,6 +8,10 @@ A plugin that brings models has two functions:
     check(settings) -> [{"id", "ctx", "thinks"}]            the models it offers right now
     connect(settings, model id, began) -> link, models      link has .base_url, .key, .alive() and .stop(). began(link) is
                                                             called at once, so that the user can stop a long start
+A plugin that offers a model of this PC to others has `share = "…"` (the words on the button) in plugin.toml and:
+    share(port, key, seed) -> link                          link has .code, which the user gives to the other PC, .alive()
+                                                            and .stop(). The same seed gives the same code
+helper(command) starts a program that ends together with Hokusai.
 
 Settings live in <data>/plugins.json, readable by the user alone.
 """
@@ -18,7 +22,10 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
+import subprocess
+import sys
 import tomllib
 import types
 from pathlib import Path
@@ -159,8 +166,8 @@ def shown() -> list[dict[str, Any]]:
     for name, m in manifests().items():
         s = have.get(name, {})
         values = s.get("settings") or {}
-        out.append({"name": name, "title": m["title"], "about": m["about"], "rights": m["rights"], "version": m["version"], "on": bool(s.get("on")), "models": [x["id"] for x in s.get("models") or []],
-                    "fields": [{**f, "secret": bool(f.get("secret")), "optional": bool(f.get("optional")), "set": bool(values.get(f["key"])), "value": "" if f.get("secret") else values.get(f["key"], "")} for f in m["field"]]})
+        out.append({"name": name, "title": m["title"], "about": m["about"], "rights": m["rights"], "version": m["version"], "share": m.get("share", ""), "more": m.get("more"), "on": bool(s.get("on")), "models": [x["id"] for x in s.get("models") or []],
+                    "fields": [{**f, "secret": bool(f.get("secret")), "optional": bool(f.get("optional")), "more": bool(f.get("more")), "set": bool(values.get(f["key"])), "value": "" if f.get("secret") else values.get(f["key"], "")} for f in m["field"]]})
     return out
 
 
@@ -174,15 +181,43 @@ def switch_on(name: str, given: dict[str, Any]) -> list[dict[str, Any]]:
     where = next((f["key"] for f in m["field"] if not f.get("secret")), None)
     if where and settings[where] != known.get(where):  # a saved secret never goes to another place
         settings.update({f["key"]: str(given.get(f["key"]) or "").strip() for f in m["field"] if f.get("secret")})
-    _write(name, {"on": False, "settings": settings, "models": []})
+    rest = {k: v for k, v in old.items() if k == "share"}
+    _write(name, {**rest, "on": False, "settings": settings, "models": []})
     models = _code(name).check(settings)
-    _write(name, {"on": True, "settings": settings, "models": models})
+    _write(name, {**rest, "on": True, "settings": settings, "models": models})
     return models
 
 
 def switch_off(name: str) -> None:
     _manifest(name)
     _write(name, {**_read().get(name, {}), "on": False})
+
+
+# -- a model of this PC for others ----------------------------------------------------------
+def helper(command: list[str], **how: Any) -> subprocess.Popen:
+    from atelier.server import _die_with_parent, _windows_job_assign
+    if sys.platform == "win32":
+        p = subprocess.Popen(command, creationflags=0x0800_0000, **how)
+        _windows_job_assign(p)
+        return p
+    return subprocess.Popen(command, **({"preexec_fn": _die_with_parent} if sys.platform.startswith("linux") else {}), **how)
+
+
+def share_keys(name: str, fresh: bool = False) -> dict[str, str]:
+    """What makes the code. It stays the same until the user wants a new one, which makes the old code useless."""
+    if not _manifest(name).get("share"):
+        raise PluginError(tr(f"Das Plugin {name} kann kein Modell teilen.", f"The plugin {name} cannot share a model."))
+    state = _read().get(name, {})
+    if fresh or not state.get("share"):
+        state["share"] = {"key": secrets.token_urlsafe(24), "seed": secrets.token_hex(32)}
+        _write(name, state)
+    return state["share"]
+
+
+def share(name: str, port: int, keys: dict[str, str]) -> Any:
+    if offline.report()["active"]:
+        raise PluginError(tr("Im Offline-Modus lässt sich kein Modell teilen.", "Offline mode cannot share a model."))
+    return _code(name).share(port, keys["key"], keys["seed"])
 
 
 # -- models ---------------------------------------------------------------------------------

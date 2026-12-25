@@ -6,7 +6,7 @@ window.volta = (() => {
   const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const FRESH = ["Build a small quiz game for the browser", "Make a simple website about me", "Write a tool that sorts my photos by date"];
   const KNOWN = ["Explain this project to me", "Run the tests and repair what fails", "Find one real bug and show me why it is one"];
-  let running = false, working = false, info = null, view = null, loaded = null, gone = null, dirs = null, entered = false;
+  let running = false, working = false, info = null, view = null, loaded = null, gone = null, dirs = null, entered = false, shares = false; // shares: another PC uses a model of this one
 
   let send = async message => {
     try {
@@ -91,7 +91,7 @@ window.volta = (() => {
   // -- events ---------------------------------------------------------------------------------
   const on = {
     hello(e) { info = e; loaded = e.loaded; free = e.free_mb; stat(); if (e.now) now = e.now; if (view) setModels(); else if (entered) choose(); sidebar(); },
-    plugins(e) { view?.on(e); if (e.does && !working) send({ op: "hello" }); }, // its models come or go
+    plugins(e) { shares = !!e.shared; window.plugins.on(e); if (e.does && !working) send({ op: "hello" }); }, // its models come or go
     folder(e) { dirs = e; if (!view) choose(); },
     status(e) {
       if (e.phase === "load") { if (!e.again) next = { model: e.model, at: Date.now() }; e = { ...e, last: +localStorage.getItem("load " + e.model) || 0 }; }
@@ -115,6 +115,7 @@ window.volta = (() => {
     notice(e) { window.toast?.(e.message, true); },
     error(e) { fail(e.message); },
     done(e) {
+      if (e.op === "plugin") window.plugins.idle();
       if (e.op === "task") { working = false; view?.on({ event: "idle" }); send({ op: "hello" }); }
       if (e.op === "unload") { loaded = null; stat(); gone?.(); if (view && leaving) view.left(free); else if (!e.why && leaving) window.toast?.("Unloaded. The memory is free again."); leaving = false; if (e.why) window.toast?.(window.leftMemory(e.why)); }
     },
@@ -138,7 +139,8 @@ window.volta = (() => {
   listen("bench://exit", ({ payload }) => {
     if (payload.job !== "volta") return;
     if (working) fail("Volta stopped unexpectedly. The conversation is saved, open the folder again.");
-    running = working = false; loaded = null; info = null;
+    running = working = shares = false; loaded = null; info = null;
+    window.plugins.gone();
     stat();
     gone?.();
   });
@@ -150,14 +152,26 @@ window.volta = (() => {
       if (!working) { send({ op: "hello" }); }
     },
     get working() { return working; },
-    holds: () => !!loaded,
+    get shares() { return shares; },
+    get models() { return info?.models ?? []; },
+    get best() { return localStorage.getItem(CHOICE) ?? info?.best; },
+    /** For the Plugins page. Sharing loads a model here, so everything else gives its memory back first. */
+    async plugin(m) {
+      if (["share", "newcode"].includes(m.do)) {
+        if (!allowed()) return false;
+        if (!(await window.euler.release())) { window.toast?.("Euler is still building. Stop it first.", true); return false; }
+      }
+      send(m);
+      return true;
+    },
+    holds: () => !!loaded || shares,
     /** mine: the user picked it, so it is not marked as Darwin's choice. */
     prefer(name, mine) { wanted = name; if (mine) localStorage.setItem(CHOICE, name); if (info) { if (!mine) info.darwin = name; setModels(); } },
     refresh() { if (running && !working) send({ op: "hello" }); }, // a model came to this PC
     unload() { if (working) return fail("Volta is still working. Stop it first, then unload."); if (running && loaded && !leaving) { leaving = true; unloadB.hidden = true; view?.leave(window.modelName(loaded).name); send({ op: "unload" }); } },
     /** Give the memory back. False while Volta works. */
     async release() {
-      if (working) return false;
+      if (working || shares) return false;
       if (!running || !loaded) return true;
       const end = new Promise(done => (gone = done));
       send({ op: "unload" });

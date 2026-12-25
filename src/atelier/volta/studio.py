@@ -50,6 +50,7 @@ class Volta(Studio):
         self.say, self.agent, self.answers = say, None, queue.Queue()
         self.working, self.asked, self.wished = False, None, -1
         self.link: Any = None  # to a model on another PC
+        self.shared: Any = None  # a model of this PC that another one uses (serve.Share)
         self.starter = Starter(say)
         self.hooks = Hooks(self.root / "hooks.json")
         self.others = Servers(self.root / "mcp.json", lambda t: self.say("notice", message=t))
@@ -70,6 +71,8 @@ class Volta(Studio):
     def load(self, name: str) -> None:
         model = next((m for m in plugins.models() if m["name"] == name), None)
         if model is None:
+            if self.sharing():
+                raise Refused(tr("Dieser PC teilt gerade ein Modell. Beende das zuerst unter „Tools“, „Plugins“.", "This PC shares a model now. Stop that first under “Tools”, “Plugins”."))
             return super().load(name)
         if self.model == name and self.link and self.link.alive():
             return
@@ -92,6 +95,22 @@ class Volta(Studio):
             self.link.stop()
             self.link = None
 
+    def sharing(self) -> dict[str, str] | None:
+        if self.shared and not self.shared.alive():
+            self.unshare()
+        return {"plugin": self.shared.plugin, "model": self.shared.model, "code": self.shared.code} if self.shared else None
+
+    def unshare(self) -> None:
+        if self.shared:
+            self.shared.stop()
+            self.shared = None
+
+    def share(self, name: str, model: str, fresh: bool) -> None:
+        from atelier.serve import Share
+        self.unshare()
+        self.unload()  # never two models at the same time
+        self.shared = Share(self.cfg, name, model, fresh, self.stop.is_set)
+
     def plugin(self, cmd: dict[str, Any]) -> None:
         """Add, remove or switch a plugin. Problems go to the form and not into the chat."""
         problem, offers, name, does = "", None, str(cmd.get("name") or ""), str(cmd.get("do") or "")
@@ -100,7 +119,11 @@ class Volta(Studio):
                 offers = plugins.offered()
             elif self.away and self.model.endswith("@" + name):
                 self.unload()
-            if does == "add":
+            if does in ("add", "remove", "unshare") and self.shared and self.shared.plugin == name:
+                self.unshare()
+            if does in ("share", "newcode"):
+                self.share(name, str(cmd.get("model") or ""), does == "newcode")
+            elif does == "add":
                 plugins.add(name)
             elif does == "remove":
                 plugins.remove(name)
@@ -108,9 +131,9 @@ class Volta(Studio):
                 plugins.switch_on(name, cmd["settings"] if isinstance(cmd.get("settings"), dict) else {})
             elif does == "off":
                 plugins.switch_off(name)
-        except (plugins.PluginError, OSError) as exc:
+        except (plugins.PluginError, Refused, ServerError, OSError) as exc:
             problem = str(exc)
-        self.say("plugins", plugins=plugins.shown(), offers=offers, does=does, name=name, problem=problem)
+        self.say("plugins", plugins=plugins.shown(), offers=offers, shared=self.sharing(), does=does, name=name, problem=problem)
 
     def wish(self) -> int:
         """The context the user chose, for the app and the terminal. 0: as much as fits."""
@@ -461,7 +484,7 @@ class Volta(Studio):
         if op == "mcp_list":
             self.servers()
         elif op == "plugins":
-            self.say("plugins", plugins=plugins.shown(), offers=None, does="", name="", problem="")
+            self.say("plugins", plugins=plugins.shown(), offers=None, shared=self.sharing(), does="", name="", problem="")
         elif op == "hooks":
             self.hook(cmd)
         elif op == "context":
@@ -485,6 +508,7 @@ class Volta(Studio):
             show_folder(self.agent.root)
 
     def close(self) -> None:
+        self.unshare()
         self.starter.close()
         self.others.close()
         super().close()

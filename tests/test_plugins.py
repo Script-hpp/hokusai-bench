@@ -25,6 +25,7 @@ about = "A test"
 rights = "None"
 version = "1.0.0"
 api = 1
+share = "Share"
 [[field]]
 key = "address"
 label = "Address"
@@ -50,6 +51,8 @@ def check(s):
     if r.status_code == 401: raise PluginError("key wrong")
     return [{"id": m["id"], "ctx": 65536, "thinks": "no"} for m in r.json()["data"]]
 def connect(s, model, began=None): return Link(s), check(s)
+def share(port, key, seed):
+    link = Link({"address": "", "key": key}); link.code = seed + "." + key; return link
 """
 
 
@@ -235,6 +238,48 @@ def test_volta_adds_and_removes(github, tmp_path):
     v.do({"op": "plugin", "do": "remove", "name": "far"})
     assert said[-1]["plugins"] == []
     v.close()
+
+
+@pytest.fixture
+def fake_server(monkeypatch):
+    """Loading a model without llama-server."""
+    done = []
+
+    class Fake(serve.Server):
+        def models(self):
+            return [{"name": "small"}]
+
+        def fit(self, name):
+            pass
+
+        def load(self, name):
+            done.append(name)
+            self.server = type("S", (), {"proc": type("P", (), {"poll": lambda s: None})(), "stop": lambda s: done.append("gone")})()
+    monkeypatch.setattr(serve, "Server", Fake)
+    monkeypatch.setattr(serve, "another", lambda: False)
+    return done
+
+
+def test_share_a_model(other, volta, fake_server):
+    volta.do({"op": "plugin", "do": "share", "name": "far", "model": "small"})
+    code = volta.said[-1]["shared"]["code"]
+    assert volta.said[-1]["problem"] == "" and fake_server == ["small"]
+    with pytest.raises(Refused, match="teilt"):  # never two models at the same time
+        volta.load("small")
+    volta.do({"op": "plugin", "do": "unshare", "name": "far"})
+    assert volta.said[-1]["shared"] is None and fake_server == ["small", "gone"]
+    on(other)  # new settings keep the code
+    volta.do({"op": "plugin", "do": "share", "name": "far", "model": "small"})
+    assert volta.said[-1]["shared"]["code"] == code
+    volta.do({"op": "plugin", "do": "newcode", "name": "far", "model": "small"})
+    assert volta.said[-1]["shared"]["code"] != code and fake_server.count("gone") == 2
+    volta.do({"op": "plugin", "do": "remove", "name": "far"})
+    assert volta.said[-1]["shared"] is None and fake_server.count("gone") == 3
+
+
+def test_share_only_models_of_this_pc(other, volta, fake_server):
+    volta.do({"op": "plugin", "do": "share", "name": "far", "model": NAME})
+    assert "nicht auf diesem PC" in volta.said[-1]["problem"] and volta.said[-1]["shared"] is None
 
 
 def test_attached_ends_with_the_connection(monkeypatch, capsys):

@@ -64,6 +64,7 @@ function show(page) {
   if (page === "run") renderRunModels();
   if (page === "euler") window.euler.enter();
   if (page === "volta") window.volta.enter();
+  if (page === "plugins") window.plugins.enter();
   if (page === "darwin") window.darwin.enter(state.profile ? !!state.profile.power?.battery : null);
 }
 $$(".nav").forEach(b => b.addEventListener("click", () => show(b.dataset.page)));
@@ -446,7 +447,7 @@ async function startJob(job, label, args, onLine, onExit) {
   if (state.jobs[job]) return toast(`${label} is already running`);
   // Only one model at a time: Euler and Volta give their memory back before anything is measured.
   if (!job.startsWith("pull:") && !(await window.euler.release())) return toast("Euler is still building. Stop it first.", true);
-  if (!job.startsWith("pull:") && !(await window.volta.release())) return toast("Volta is still working. Stop it first.", true);
+  if (!job.startsWith("pull:") && !(await window.volta.release())) return toast(window.volta.shares ? "This PC shares a model. Stop that on the Plugins page first." : "Volta is still working. Stop it first.", true);
   state.jobs[job] = { label, done: 0, total: 0, text: "starting …" };
   handlers[job] = { onLine, onExit };
   renderJobs();

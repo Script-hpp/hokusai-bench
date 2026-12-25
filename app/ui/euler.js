@@ -165,7 +165,7 @@ window.euler = (() => {
   async function send(message) {
     if (message.op !== "hello") { working = message.op; controls(); panel(); }
     try {
-      if (["make", "change", "detail"].includes(message.op) && !(await window.volta?.release())) throw "Volta is still working. Stop it first.";
+      if (["make", "change", "detail"].includes(message.op) && !(await window.volta?.release())) throw window.volta.shares ? "This PC shares a model. Stop that on the Plugins page first." : "Volta is still working. Stop it first.";
       if (!running) {
         running = true;
         await invoke("bench_start", { job: "euler", args: ["euler"], talk: true }).catch(e => { if (!/already running/.test(e)) throw e; }); // this page was loaded again

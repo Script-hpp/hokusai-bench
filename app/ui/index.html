@@ -14,6 +14,7 @@
     <button class="part" type="button" data-why="volta" title="Why Volta?">Volta</button>
     <button class="nav" data-page="volta"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.500" cy="8" r="1.700"/><circle cx="12.500" cy="3.800" r="1.700"/><circle cx="12.500" cy="12.200" r="1.700"/><path d="M5.200 7.300l5.700-2.800M5.200 8.700l5.700 2.800"/></svg>Workspace</button>
     <div id="vo-side"></div>
+    <button class="nav" data-page="plugins"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2v3M10 2v3M3.800 5h8.400v2.500a4.200 4.200 0 0 1-8.400 0zM8 11.700V14"/></svg>Plugins</button>
     <button class="part" type="button" data-why="darwin" title="Why Darwin?">Darwin</button>
     <button class="nav" data-page="darwin"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.800 6.500c2 0 2.300-2.200 4.200-2.200s2.200 2.200 4.100 2.200 2.200-2.200 4.100-2.200M1.800 11.500c2 0 2.300-2.200 4.200-2.200s2.200 2.200 4.100 2.200 2.200-2.200 4.100-2.200"/></svg>Optimize</button>
     <button class="nav active" data-page="pc"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1.200"/><path d="M5.500 13.500h5M8 11v2.500"/></svg>My PC</button>
@@ -72,6 +73,7 @@
 
     <!-- Volta: an agent for a project folder, drawn by volta.js -->
     <section id="page-volta" class="page"></section>
+    <section id="page-plugins" class="page"></section>
 
     <!-- Darwin: which model fits this PC, drawn by darwin.js -->
     <section id="page-darwin" class="page"></section>
@@ -304,6 +306,7 @@
   <script src="math.js"></script>
   <script src="markdown.js"></script>
   <script src="volta.js"></script>
+  <script src="plugins.js"></script>
   <script src="volta-app.js"></script>
   <script src="darwin.js"></script>
   <script src="app.js"></script>

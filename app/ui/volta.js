@@ -4,7 +4,7 @@
 "use strict";
 /** A button that opens a small list above or below it. The system's own drop-downs look foreign and cut the text off.
     items: [{value, name, short: text on the button, note, off, logo: name of a model, tag: a word on the right, darwin: chosen by Darwin}] */
-window.voltaMenu = (label, items, { below = false, change, short } = {}) => {
+window.voltaMenu = (label, items, { below = false, change, short, more } = {}) => {
   const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   let value = items[0]?.value ?? "";
   const face = make("button", { type: "button", className: "eu-pickb", title: label }), list = make("div", { className: "vo-menu" + (below ? " below" : ""), hidden: true });
@@ -25,6 +25,7 @@ window.voltaMenu = (label, items, { below = false, change, short } = {}) => {
       b.setAttribute("aria-selected", i.value === value);
       return b;
     }));
+    if (more) list.append(make("button", { type: "button", className: "vo-item vo-more", textContent: more[0], onclick: () => { open(false); more[1](); } }));
   };
   face.addEventListener("click", () => open(list.hidden));
   el.addEventListener("keydown", e => {
@@ -82,7 +83,7 @@ window.voltaView = (root, { send, project = "", models = [], hints = [], actions
   log.setAttribute("role", "log");
   const text = make("textarea", { rows: 1, maxLength: 4000, placeholder: ask });
   text.setAttribute("aria-label", "Message to Volta");
-  const model = window.voltaMenu("Model", models.map(m => ({ value: m, name: m, thinks: "switch" })), { change: name => { commands.model?.(name); thinkable(); } });
+  const model = window.voltaMenu("Model", models.map(m => ({ value: m, name: m, thinks: "switch" })), { change: name => { commands.model?.(name); thinkable(); }, more: window.plugins && ["Use a model on another PC", () => window.show?.("plugins")] });
   // How many tokens the model can keep in mind. The sizes that fit come from Volta, with the memory of this moment.
   const room = window.voltaMenu("Context: how much the model can keep in mind", [{ value: 32768, name: "32k" }], { change: size => commands.context?.(size) });
   const openRoom = () => room.el.querySelector("button").click();
@@ -454,38 +455,7 @@ window.voltaView = (root, { send, project = "", models = [], hints = [], actions
         make("div", { className: "vo-conn" }, make("p", { textContent: h.command }), make("div", { className: "vo-connb" }, gone))), flip);
     }));
   };
-  // Plugins: extras that only some people need. None comes with Hokusai. GitHub is asked only after a click on "Add plugin".
-  const plugs = make("ul", { className: "vo-conns" }), plugSay = make("p", { className: "vo-connsay", hidden: true }), plugOffers = make("ul", { className: "vo-conns", hidden: true });
-  const plugB = make("button", { type: "button", textContent: "Add plugin", onclick: () => plugin("find") });
-  const plugOff = off => [plugB, ...plugs.querySelectorAll("button"), ...plugOffers.querySelectorAll("button")].forEach(b => { b.disabled = off || b.dataset.never === "1"; });
-  plugSay.setAttribute("role", "status");
-  const plugin = (does, name, settings) => {
-    plugSay.hidden = false; plugSay.className = "vo-connsay" + (busy ? " bad" : "");
-    plugSay.textContent = busy ? "Volta is working. Change this when it is done." : ({ on: "Connecting", find: "Asking GitHub for the list", add: "Loading from GitHub" })[does] ?? "One moment";
-    if (busy) return;
-    plugOff(true);
-    send({ op: "plugin", do: does, name, settings });
-  };
-  const showPlugs = e => {
-    if (e.problem) { plugSay.hidden = false; plugSay.className = "vo-connsay bad"; plugSay.textContent = e.problem; plugOff(false); return; } // what was typed stays
-    const said = { on: "Connected. Choose a model in the list below the message. It starts there with your next order.", add: "Added. Fill in the form and connect.", remove: "Removed, with everything you typed." }[e.does] ?? (e.offers && !e.offers.length ? "The list is empty." : "");
-    plugSay.hidden = !said; plugSay.className = "vo-connsay"; plugSay.textContent = said;
-    plugOffers.hidden = !e.offers?.length;
-    plugOffers.replaceChildren(...(e.offers ?? []).map(p => { const b = make("button", { type: "button", className: "primary", textContent: !p.here ? "Add" : p.here === p.version ? "Added" : `Update to ${p.version}`, onclick: () => plugin("add", p.name) });
-      if (!p.works || p.here === p.version) b.dataset.never = "1";
-      return make("li", {}, make("div", { className: "vo-connf" }, make("b", { textContent: p.title }), make("p", { textContent: p.about }), make("p", { textContent: p.rights }), make("p", { textContent: p.works ? "It runs with the same rights as Hokusai itself." : "It does not fit this version of Hokusai. Update Hokusai first." }), make("div", { className: "vo-connb" }, b))); }));
-    plugs.replaceChildren(...e.plugins.map(p => {
-      const inputs = p.fields.map(f => { const i = field("input", f.label, { type: f.secret ? "password" : "text", autocomplete: "off", value: f.value, placeholder: f.secret && f.set ? "Key is saved. Type to change it" : f.hint }); i.dataset.key = f.key; return i; });
-      const form = make("form", { className: "vo-connf", onsubmit: ev => { ev.preventDefault(); plugin("on", p.name, Object.fromEntries(inputs.map(i => [i.dataset.key, i.value]))); } },
-        ...inputs.flatMap((i, n) => [make("label", { textContent: p.fields[n].label + (p.fields[n].optional ? " (optional)" : "") }), i]), make("p", { textContent: p.rights }),
-        make("div", { className: "vo-connb" }, make("button", { type: "submit", className: "primary", textContent: p.on ? "Connect again" : "Connect" }),
-          ...(p.on ? [make("button", { type: "button", className: "ghost", textContent: "Switch off", onclick: () => plugin("off", p.name) })] : []),
-          make("button", { type: "button", className: "ghost", textContent: "Remove", title: "Delete the plugin and what you typed here", onclick: () => plugin("remove", p.name) })));
-      return make("li", { className: p.on ? "ok" : "off" }, make("details", { open: ["on", "add"].includes(e.does) && e.name === p.name }, make("summary", {}, make("i"), make("div", {}, make("b", { textContent: p.title }), make("small", { textContent: p.on ? `${p.models.length} model${p.models.length === 1 ? "" : "s"}` : p.about })), make("span", { textContent: p.on ? "On" : "Off" })), form));
-    }));
-    plugOff(false);
-  };
-  toolsBody.append(make("div", { className: "vo-connh" }, make("div", {}, make("h3", { textContent: "Tools of other programs" }), make("p", { textContent: "Over MCP, for example your notes, a database, or Blender." })), addB), connForm, connSay, conns, offers, skillH, skillList, hookH, hookForm, hookSay, hooks, make("div", { className: "vo-connh vo-hookh" }, make("div", {}, make("h3", { textContent: "Plugins" }), make("p", { textContent: "Extras that Hokusai does not bring along, for example a model on another PC." })), plugB), plugSay, plugOffers, plugs, make("h3", { textContent: "Built in" }), toolsList);
+  toolsBody.append(make("div", { className: "vo-connh" }, make("div", {}, make("h3", { textContent: "Tools of other programs" }), make("p", { textContent: "Over MCP, for example your notes, a database, or Blender." })), addB), connForm, connSay, conns, offers, skillH, skillList, hookH, hookForm, hookSay, hooks, make("h3", { textContent: "Built in" }), toolsList);
   const showTools = () => {
     if (toolsP.hidden) return;
     const open = new Set([...toolsList.querySelectorAll("details[open]")].map(d => d.dataset.name));
@@ -499,7 +469,7 @@ window.voltaView = (root, { send, project = "", models = [], hints = [], actions
           make("ol", {}, ...mine.slice(-30).reverse().map(u => make("li", { className: u.result }, make("code", { textContent: u.about || title }), make("span", { textContent: RESULT[u.result] }))))) : make("div", { className: "vo-tool" }, ...head));
       })));
   };
-  const openTools = () => { st.classList.remove("nomap"); if (!doc.hidden) waved.add(shownDoc); doc.hidden = git.hidden = true; toolsP.hidden = false; showTools(); send({ op: "mcp_list" }); send({ op: "plugins" }); send({ op: "hooks" }); };
+  const openTools = () => { st.classList.remove("nomap"); if (!doc.hidden) waved.add(shownDoc); doc.hidden = git.hidden = true; toolsP.hidden = false; showTools(); send({ op: "mcp_list" }); send({ op: "hooks" }); };
   const shown1 = () => !toolsP.hidden && run.hidden && !st.classList.contains("nomap") ? "tools" : st.classList.contains("nomap") ? "" : !run.hidden ? "run" : !git.hidden ? "git" : !doc.hidden ? "docs" : "map";
   function show1(what) {
     if (!run.hidden && what !== "map") { run.hidden = true; st.classList.remove("running"); if (!endB.hidden) send({ op: "end" }); }
@@ -840,7 +810,6 @@ window.voltaView = (root, { send, project = "", models = [], hints = [], actions
       if (e.does === "add" && !e.problem) { what.value = called.value = keys.value = ""; connForm.hidden = true; addB.hidden = false; }
     },
     hooks(e) { showHooks(e); },
-    plugins(e) { showPlugs(e); },
     pasted(e) { if (e.data) addPic(e.data); },
     ideas(e) { next = e.items; },
     task(e) { starters?.remove(); next = []; put(e.id, { kind: "ask", title: e.text }); add(e.part ? make("div", { className: "vo-leg" }, make("small", { textContent: `Part ${e.part[0]} of ${e.part[1]}` }), make("b", { textContent: e.text })) : make("div", { className: "vo-me" }, ...(e.pictures ?? []).filter(Boolean).map(p => make("img", { src: p, alt: "Picture you sent" })), e.text)); steps = words = null; setBusy(true); draw(); follows = true; follow(e.id); cardFor.clear(); waved.clear(); },

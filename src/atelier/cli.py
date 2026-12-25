@@ -988,6 +988,39 @@ def cmd_serve(args, cfg) -> int:
     return serve.run(cfg, args.model, args.port, args.ctx, lambda t: console.print(t, markup=False, highlight=False, soft_wrap=True))
 
 
+def share_model(args, cfg) -> int:
+    import time
+
+    from atelier.euler import studio as base
+    from atelier.serve import Server, Share
+    from atelier.server import ServerError
+
+    base.emit = lambda *a, **k: None  # no JSON lines in the terminal
+    s, shared = Server(cfg, 0, once=True), None
+    try:
+        if not (model := args.model or s.best()):
+            console.print("Kein Modell passt in den freien Speicher.")
+            return 1
+        console.print(f"Lade {model} …", markup=False)
+        shared = Share(cfg, args.name, model, args.new_code)
+        console.print(f"\n{model} ist geteilt. Code für den anderen PC:\n", markup=False)
+        print(shared.code, flush=True)  # one line, also in a narrow window
+        console.print("\nWer den Code hat, kann das Modell nutzen. Ende mit Strg+C.", markup=False)
+        while shared.alive():
+            time.sleep(0.5)
+        console.print("Die Freigabe ist abgebrochen.")
+        return 1
+    except (base.Refused, ServerError) as exc:
+        console.print(str(exc), markup=False)
+        return 1
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        if shared:
+            shared.stop()
+        s.close()
+
+
 def cmd_plugins(args, cfg) -> int:
     from atelier import plugins
 
@@ -996,7 +1029,7 @@ def cmd_plugins(args, cfg) -> int:
             for p in plugins.offered():
                 state = f"geladen ({p['here']})" if p["here"] else "" if p["works"] else "braucht ein anderes Hokusai"
                 console.print(f"{p['name']} {p['version']} {state}\n  {p['about']}\n  {p['rights']}", markup=False, highlight=False)
-        elif args.do in ("add", "remove") or args.do in ("on", "off") and not args.name:
+        elif args.do in ("add", "remove") or args.do in ("on", "off", "share") and not args.name:
             if not args.name:
                 console.print("Welches Plugin? Alle zeigt: bench plugins find", markup=False)
                 return 1
@@ -1010,6 +1043,8 @@ def cmd_plugins(args, cfg) -> int:
                 given[f["key"]] = getpass(f"{f['label']}{keep}: ") if f["secret"] else input(f"{f['label']}{keep}, {f['hint']}: ") or f["value"]
             found = plugins.switch_on(args.name, given)
             console.print(f"Eingeschaltet. Modelle: {', '.join(m['id'] for m in found) or 'keine'}", markup=False)
+        elif args.do == "share":
+            return share_model(args, cfg)
         elif args.do == "off":
             plugins.switch_off(args.name)
             console.print("Ausgeschaltet.")
@@ -1207,8 +1242,10 @@ def build_parser() -> argparse.ArgumentParser:
     se.set_defaults(fn=cmd_serve)
 
     pl = sub.add_parser("plugins", help="Zusätze laden und einschalten, zum Beispiel ein Modell auf einem anderen PC")
-    pl.add_argument("do", nargs="?", choices=["list", "find", "add", "on", "off", "remove"], default="list")
+    pl.add_argument("do", nargs="?", choices=["list", "find", "add", "on", "off", "share", "remove"], default="list")
     pl.add_argument("name", nargs="?")
+    pl.add_argument("--model", help="bei share: welches Modell (Standard: das beste, das passt)")
+    pl.add_argument("--new-code", action="store_true", help="bei share: neuer Code, der alte gilt dann nicht mehr")
     pl.set_defaults(fn=cmd_plugins)
 
     sub.add_parser("export", help="Lauf als .benchpack teilen (M3)").set_defaults(fn=cmd_later("export", "3"))
