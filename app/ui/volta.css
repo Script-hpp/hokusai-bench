@@ -115,6 +115,7 @@ main:has(#page-volta.active) { padding: 0; overflow: hidden; }
 .vo-here code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .vo-dirs { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
 .vo-dir small { margin-left: auto; flex: none; color: var(--muted); font-size: 12px; }
+.vo-find { width: 100%; margin-bottom: 6px; } .vo-all { margin: 6px 10px 0; }
 .vo-new { display: flex; gap: 8px; } .vo-new input { flex: 1; min-width: 0; font-size: 15px; padding: 9px 12px; }
 .vo-log .eu-chips { margin-top: 24px; }
 

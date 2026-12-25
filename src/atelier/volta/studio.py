@@ -180,10 +180,13 @@ class Volta(Studio):
             try:
                 p = json.loads(f.read_text(encoding="utf-8"))
                 if Path(p["path"]).is_dir():
-                    out.append({**p, "last": next((c["title"] for c in self.chats(Path(p["path"]))), "")})
+                    out.append({**p, "last": ""})
             except (OSError, ValueError, KeyError):
                 continue
-        return sorted(out, key=lambda p: -p["at"])[:8]
+        out = sorted(out, key=lambda p: -p["at"])[:100]
+        for p in out[:8]:  # the title of the last chat means reading files: only where it is seen at once
+            p["last"] = next((c["title"] for c in self.chats(Path(p["path"]))), "")
+        return out
 
     def browse(self, path: str) -> None:
         """Folders to choose from. The app has no file dialog of the system."""

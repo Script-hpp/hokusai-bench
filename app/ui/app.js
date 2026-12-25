@@ -1432,11 +1432,9 @@ loadProfile();
 
 loadLogos();
 
-// -- The guide: what is where. Opens by itself once, later from the sidebar. ----------------------
-$("#guide-open").addEventListener("click", () => $("#guide").showModal());
-$("#guide").addEventListener("click", e => { if (e.target === e.currentTarget || e.target.closest("button, [data-goto]")) $("#guide").close(); });
-if (!localStorage.getItem("guide seen")) $("#guide").showModal();
-$("#guide").addEventListener("close", () => localStorage.setItem("guide seen", "1"));
+// -- Where to start: three ways into the app, on My PC until the user hides them. ------------------
+$("#start").hidden = !!localStorage.getItem("start hidden");
+$("#start-x").addEventListener("click", () => { localStorage.setItem("start hidden", "1"); $("#start").hidden = true; });
 $$("select").forEach(window.dropdown);
 
 // -- The names: a short story behind each part, only when somebody asks --------------------------

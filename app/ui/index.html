@@ -27,7 +27,6 @@
     <div class="grow"></div>
     <div id="jobs" class="jobs"></div>
     <button id="update" class="update" type="button" hidden></button>
-    <button id="guide-open" class="link small" type="button">What is where?</button>
     <small id="core-info" class="core-info"></small>
   </nav>
 
@@ -36,6 +35,15 @@
     <section id="page-pc" class="page active">
       <div id="pc-hero"></div>
       <div id="pc-first" hidden></div>
+
+      <div id="start" class="part" hidden>
+        <div class="part-head"><h2>Where to start</h2><button id="start-x" class="link small" type="button">Hide</button></div>
+        <div class="cards">
+          <button type="button" data-goto="volta"><b>Get work done</b><span>AI writes and changes files in your folder</span></button>
+          <button type="button" data-goto="euler"><b>Build in 3D</b><span>One sentence becomes an object</span></button>
+          <button type="button" data-goto="run"><b>Compare models</b><span>See which one is best on this PC</span></button>
+        </div>
+      </div>
 
       <div class="part">
         <div class="part-head">
@@ -288,19 +296,6 @@
 
   <div id="toast" class="toast" hidden></div>
   <dialog id="why" class="why"></dialog>
-  <dialog id="guide" class="dlg guide" aria-labelledby="guide-title">
-    <h2 id="guide-title">What do you want to do?</h2>
-    <ul>
-      <li><a href="#" data-goto="models"><b>Get an AI model</b><span>Models: download one that fits your PC. Everything else needs one.</span></a></li>
-      <li><a href="#" data-goto="volta"><b>Let it work for you</b><span>Workspace: choose a folder and say what you want to have done.</span></a></li>
-      <li><a href="#" data-goto="darwin"><b>Make it faster</b><span>Optimize: finds the best version and settings for this PC.</span></a></li>
-      <li><a href="#" data-goto="euler"><b>Build a 3D model</b><span>Studio: describe an object and it is built.</span></a></li>
-      <li><a href="#" data-goto="run"><b>Find out which model is best</b><span>Benchmark: the same tasks for every model.</span></a></li>
-      <li><a href="#" data-goto="gallery"><b>See the results</b><span>Vernissage shows what they made, Leaderboard who did best.</span></a></li>
-      <li><a href="#" data-goto="pc"><b>See what your PC can do</b><span>My PC: memory, your models and a score to compare.</span></a></li>
-    </ul>
-    <div class="dlg-actions"><div class="grow"></div><button type="button" class="primary" autofocus>Got it</button></div>
-  </dialog>
   <script src="dropdown.js"></script>
   <script src="scene.js"></script>
 <script src="wave.js"></script>

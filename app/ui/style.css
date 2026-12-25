@@ -424,7 +424,10 @@ tr.group .muted { font-weight: 400; }
 .duel-pick { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: end; }
 .duel-pick .vs { font-weight: 800; color: var(--muted); padding-bottom: 8px; letter-spacing: .05em; }
 
-/* -- Dropdown (dropdown.js) and guide ------------------------------------------------------- */
+#start .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } #start .cards button { display: grid; gap: 2px; align-content: start; padding: 14px 16px; border: 0; border-radius: 14px; background: var(--side); text-align: left; }
+#start .cards button:hover { background: var(--accent-soft); } #start b { font-weight: 600; } #start span { font-size: 13px; font-weight: 400; color: var(--muted); }
+
+/* -- Dropdown (dropdown.js) ----------------------------------------------------------------- */
 .dd { position: relative; display: inline-block; } .field .dd { display: block; } .dd > select { display: none; }
 .dd-b { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; }
 .dd-b span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -433,9 +436,6 @@ tr.group .muted { font-weight: 400; }
 .dd-l div { padding: 9px 34px 9px 12px; border-radius: 9px; cursor: pointer; position: relative; }
 .dd-l div.at { background: var(--sunken); }
 .dd-l [aria-selected=true]::after { content: ""; position: absolute; right: 14px; top: 50%; width: 5px; height: 9px; margin-top: -7px; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-#guide-open { align-self: flex-start; margin: 6px 8px 0; }
-.guide ul { list-style: none; margin: 12px -10px 0; padding: 0; } .guide a { display: grid; gap: 1px; padding: 9px 10px; border-radius: 10px; color: inherit; }
-.guide a:hover { background: var(--sunken); text-decoration: none; } .guide a:focus-visible { outline: 2px solid var(--accent); } .guide b { font-weight: 600; } .guide span { color: var(--muted); font-size: 13px; }
 
 .toast { position: fixed; right: 20px; bottom: 20px; max-width: 420px; background: var(--ink); color: var(--bg);
   padding: 11px 16px; border-radius: 10px; box-shadow: var(--shadow-lg); font-weight: 500; z-index: 10; }
