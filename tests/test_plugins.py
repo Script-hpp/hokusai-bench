@@ -1,11 +1,11 @@
-"""Plugins and the remote model, with a small server in place of the other PC."""
+"""Loading and using plugins, with a small plugin and a small server. No test asks GitHub."""
 
+import hashlib
 import json
 import os
 import queue
 import stat
 import sys
-import textwrap
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,16 +15,51 @@ import pytest
 from atelier import keeper, offline, plugins, serve
 from atelier.config import DEFAULTS
 from atelier.euler.studio import Refused
-from atelier.plugins.remote_model import plugin as remote
 from atelier.volta.studio import Volta
 
-NAME = "big@remote-model"
+NAME = "big@far"
+TOML = """
+name = "far"
+title = "Far"
+about = "A test"
+rights = "None"
+version = "1.0.0"
+api = 1
+[[field]]
+key = "address"
+label = "Address"
+hint = "http"
+[[field]]
+key = "key"
+label = "Key"
+hint = ""
+optional = true
+secret = true
+"""
+CODE = """
+import httpx
+from atelier.plugins import PluginError
+class Link:
+    def __init__(self, s): self.base_url, self.key = s["address"], s["key"]
+    def alive(self): return True
+    def stop(self): pass
+def check(s):
+    if not s["key"]: raise PluginError("key missing")
+    try: r = httpx.get(s["address"] + "/v1/models", headers={"Authorization": "Bearer " + s["key"]})
+    except httpx.TransportError: raise PluginError("nobody there") from None
+    if r.status_code == 401: raise PluginError("key wrong")
+    return [{"id": m["id"], "ctx": 65536, "thinks": "no"} for m in r.json()["data"]]
+def connect(s, model, began=None): return Link(s), check(s)
+"""
 
 
 @pytest.fixture
 def other(tmp_path, monkeypatch):
     """The other PC: a server like llama-server, with a key."""
     monkeypatch.setattr(plugins, "data_dir", lambda: tmp_path)
+    (tmp_path / "plugins" / "far").mkdir(parents=True)
+    (tmp_path / "plugins" / "far" / "plugin.toml").write_text(TOML)
+    (tmp_path / "plugins" / "far" / "plugin.py").write_text(CODE)
     state = {"id": "big", "asked": []}
 
     class Handler(BaseHTTPRequestHandler):
@@ -65,17 +100,17 @@ def volta(other):
 
 
 def on(other):
-    return plugins.switch_on("remote-model", {"address": other["address"], "key": "s3cret"})
+    return plugins.switch_on("far", {"address": other["address"], "key": "s3cret"})
 
 
 def test_off_until_switched_on(other):
     assert plugins.models() == [] and not plugins.shown()[0]["on"]
     assert on(other)[0]["ctx"] == 65536
     assert [m["name"] for m in plugins.models()] == [NAME]
-    plugins.switch_off("remote-model")
+    plugins.switch_off("far")
     assert plugins.models() == [] and plugins.shown()[0]["fields"][1]["set"]
-    plugins.switch_off("remote-model", forget=True)
-    assert not plugins.shown()[0]["fields"][1]["set"]
+    plugins.remove("far")
+    assert plugins.shown() == [] and "far" not in plugins._read()
 
 
 def test_key_stays_private(other, tmp_path):
@@ -83,17 +118,17 @@ def test_key_stays_private(other, tmp_path):
     assert "s3cret" not in json.dumps(plugins.shown())
     if sys.platform != "win32":
         assert stat.S_IMODE(os.stat(tmp_path / "plugins.json").st_mode) == 0o600
-    assert plugins.switch_on("remote-model", {"address": other["address"], "key": ""})  # empty keeps it
-    with pytest.raises(plugins.PluginError, match="braucht es den Schlüssel"):  # but never for another address
-        plugins.switch_on("remote-model", {"address": "http://127.0.0.1:9", "key": ""})
+    assert plugins.switch_on("far", {"address": other["address"], "key": ""})  # empty keeps it
+    with pytest.raises(plugins.PluginError, match="key missing"):  # but never for another address
+        plugins.switch_on("far", {"address": "http://127.0.0.1:9", "key": ""})
 
 
 def test_wrong_key_and_nobody_there(other):
-    with pytest.raises(plugins.PluginError, match="Schlüssel"):
-        plugins.switch_on("remote-model", {"address": other["address"], "key": "wrong"})
+    with pytest.raises(plugins.PluginError, match="key wrong"):
+        plugins.switch_on("far", {"address": other["address"], "key": "wrong"})
     assert plugins.models() == []
-    with pytest.raises(plugins.PluginError, match="bench serve"):
-        plugins.switch_on("remote-model", {"address": "http://127.0.0.1:9", "key": "x"})
+    with pytest.raises(plugins.PluginError, match="nobody there"):
+        plugins.switch_on("far", {"address": "http://127.0.0.1:9", "key": "x"})
 
 
 def test_volta_uses_it(other, volta):
@@ -119,10 +154,10 @@ def test_another_model_runs_there_now(other, volta):
 
 
 def test_switch_off_ends_the_link(other, volta):
-    volta.do({"op": "plugin", "do": "on", "name": "remote-model", "settings": {"address": other["address"], "key": "s3cret"}})
+    volta.do({"op": "plugin", "do": "on", "name": "far", "settings": {"address": other["address"], "key": "s3cret"}})
     assert volta.said[-1]["problem"] == "" and volta.said[-1]["plugins"][0]["on"]
     volta.load(NAME)
-    volta.do({"op": "plugin", "do": "off", "name": "remote-model"})
+    volta.do({"op": "plugin", "do": "off", "name": "far"})
     assert volta.link is None and volta.model is None and not volta.said[-1]["plugins"][0]["on"]
 
 
@@ -140,129 +175,66 @@ def test_low_memory_here_does_not_unload_it(other, volta, monkeypatch):
     assert todo.get_nowait()["why"] == "idle"
 
 
-@pytest.mark.parametrize("bad", ["-oProxyCommand=x", "a b", "me@-x", "me@pc;ls", "me@pc:22:33", ""])
-def test_ssh_address_is_checked(bad):
+@pytest.fixture
+def github(tmp_path, monkeypatch):
+    """The list and its files, without a network."""
+    monkeypatch.setattr(plugins, "data_dir", lambda: tmp_path)
+    files = {"far-1.0.0/far/plugin.toml": TOML.encode(), "far-1.0.0/far/plugin.py": CODE.encode()}
+    entry = {"name": "far", "title": "Far", "about": "A test", "rights": "None", "version": "1.0.0", "api": 1, "tag": "far-1.0.0",
+             "sha256": {f: hashlib.sha256(files[f"far-1.0.0/far/{f}"]).hexdigest() for f in plugins.FILES}}
+
+    def get(path):
+        return json.dumps({"plugins": [entry]}).encode() if path == "main/index.json" else files[path]
+    monkeypatch.setattr(plugins, "_get", get)
+    return entry, files
+
+
+def test_none_until_added(github, tmp_path):
+    assert plugins.shown() == [] and plugins.models() == []
+    assert plugins.offered()[0]["here"] == ""
+    plugins.add("far")
+    assert not plugins.shown()[0]["on"] and plugins.offered()[0]["here"] == "1.0.0"
+    plugins._write("far", {"settings": {"address": "x"}})
+    plugins.add("far")  # a new version keeps the settings
+    assert plugins.shown()[0]["fields"][0]["value"] == "x"
+    plugins.remove("far")
+    assert plugins.shown() == [] and not list((tmp_path / "plugins").iterdir())
+
+
+def test_changed_file_is_refused(github, tmp_path):
+    github[1]["far-1.0.0/far/plugin.py"] += b"# changed"
+    with pytest.raises(plugins.PluginError, match="Prüfsumme"):
+        plugins.add("far")
+    assert plugins.shown() == [] and not (tmp_path / "plugins").exists()
+
+
+@pytest.mark.parametrize("change", [{"name": "../far"}, {"tag": "../../x"}, {"api": 2}])
+def test_odd_entry_is_refused(github, change):
+    github[0].update(change)
     with pytest.raises(plugins.PluginError):
-        remote.connect({"address": bad, "key": "x"}, "m")
-    with pytest.raises(plugins.PluginError):
-        remote.check({"address": bad})
+        plugins.add(github[0]["name"])
 
 
-@pytest.mark.parametrize("url, good", [("http://192.168.1.4:11500", True), ("http://100.90.1.2:11500/v1", True), ("http://pc.tail1.ts.net", True), ("https://example.com", True),
-                                       ("http://example.com", False), ("http://8.8.8.8", False), ("ftp://192.168.1.4", False), ("http://a:b@192.168.1.4", False)])
-def test_no_key_in_the_open(url, good):
-    if good:
-        assert not remote.web(url).endswith("/v1")
-    else:
-        with pytest.raises(plugins.PluginError):
-            remote.web(url)
-
-
-def test_offline_means_no_ssh():
+def test_offline_loads_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(plugins, "data_dir", lambda: tmp_path)
     offline.enable()
     try:
         with pytest.raises(plugins.PluginError, match="Offline"):
-            remote.connect({"address": "me@pc", "key": "x"}, "m")
+            plugins.offered()
     finally:
         offline.disable()
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="a script stands in for ssh")
-def test_ssh_problem_is_explained_and_ends(tmp_path, monkeypatch):
-    fake = tmp_path / "ssh"
-    fake.write_text("#!/bin/sh\necho 'me@pc: Permission denied (publickey).' >&2\nexit 255\n")
-    fake.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
-    with pytest.raises(plugins.PluginError, match="ssh-copy-id"):
-        remote.connect({"address": "me@pc", "key": "x"}, "m")
-
-
-# In place of ssh: runs the command here, and forwards the port like -L. In place of Hokusai there: a server that ends with stdin.
-SSH = """
-import socket, subprocess, sys, threading
-a = sys.argv[1:]; host = a.index("--") + 1; command = a[host + 1]
-here, _, far = (a[a.index("-L") + 1].split(":")[1:] if "-L" in a else (0, 0, 0))
-def pump(x, y):
-    try:
-        while d := x.recv(65536): y.sendall(d)
-        y.shutdown(1)
-    except OSError: pass
-def forward():
-    s = socket.create_server(("127.0.0.1", int(here)))
-    while True:
-        c = s.accept()[0]; o = socket.create_connection(("127.0.0.1", int(far)))
-        for p in ((c, o), (o, c)): threading.Thread(target=pump, args=p, daemon=True).start()
-if here: threading.Thread(target=forward, daemon=True).start()
-sys.exit(subprocess.run(command, shell=True).returncode)
-"""
-THERE = """
-import json, sys, threading, time, pathlib
-from http.server import BaseHTTPRequestHandler, HTTPServer
-a = sys.argv[1:]
-if a == ["serve", "--list"]:
-    print("some banner"); print(json.dumps({"event": "models", "models": [{"id": "big", "ctx": 8192, "thinks": "no", "fits": True, "need_mb": 9}, {"id": "bad;name", "ctx": 1, "thinks": "no"}]})); sys.exit()
-mode = pathlib.Path(__file__).with_name("mode").read_text()
-if mode == "slow": sys.stdin.read(); sys.exit()
-if mode == "full": print(json.dumps({"event": "error", "message": "too big"}), flush=True); sys.exit(1)
-class H(BaseHTTPRequestHandler):
-    def log_message(self, *a): pass
-    def do_GET(self):
-        b = json.dumps({"data": [{"id": "big"}]} if "models" in self.path else {"default_generation_settings": {"n_ctx": 4096}}).encode()
-        ok = self.headers.get("Authorization") == "Bearer new"
-        self.send_response(200 if ok else 401); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
-s = HTTPServer(("127.0.0.1", int(a[a.index("--port") + 1])), H); threading.Thread(target=s.serve_forever, daemon=True).start()
-print(json.dumps({"event": "ready", "key": "new"}), flush=True)
-sys.stdin.read(); pathlib.Path(__file__).with_name("gone").write_text("x")
-"""
-
-
-@pytest.fixture
-def pc(tmp_path, monkeypatch):
-    if sys.platform == "win32":
-        pytest.skip("scripts stand in for ssh")
-    monkeypatch.setattr(plugins, "data_dir", lambda: tmp_path)
-    for name, code in (("ssh", SSH), ("hokusai", THERE)):
-        (tmp_path / name).write_text(f"#!{sys.executable}\n" + textwrap.dedent(code))
-        (tmp_path / name).chmod(0o755)
-    (tmp_path / "mode").write_text("ok")
-    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
-    return tmp_path
-
-
-def wait(f, seconds=5):
-    end = time.monotonic() + seconds
-    while not f() and time.monotonic() < end:
-        time.sleep(0.05)
-    return f()
-
-
-def test_starts_and_ends_the_model_there(pc):
-    assert [m["id"] for m in plugins.switch_on("remote-model", {"address": "me@pc"})] == ["big"]  # the odd name is left out
-    v = Volta(DEFAULTS, lambda *a, **k: None)
-    v._models = []
-    v.load(NAME)
-    assert v.away and v.link.key == "new" and v.ctx == 4096
+def test_volta_adds_and_removes(github, tmp_path):
+    said = []
+    v = Volta(DEFAULTS, lambda event, **d: said.append(d))
+    v.do({"op": "plugin", "do": "find"})
+    assert said[-1]["offers"][0]["name"] == "far" and said[-1]["plugins"] == []
+    v.do({"op": "plugin", "do": "add", "name": "far"})
+    assert said[-1]["plugins"][0]["name"] == "far" and said[-1]["problem"] == ""
+    v.do({"op": "plugin", "do": "remove", "name": "far"})
+    assert said[-1]["plugins"] == []
     v.close()
-    assert wait((pc / "gone").exists)
-
-
-def test_why_it_did_not_start(pc):
-    plugins.switch_on("remote-model", {"address": "me@pc"})
-    (pc / "mode").write_text("full")
-    with pytest.raises(plugins.PluginError, match="too big"):
-        plugins.connect(plugins.models()[0])
-    with pytest.raises(plugins.PluginError, match="Hokusai fehlt"):
-        plugins.switch_on("remote-model", {"address": "me@pc", "command": "/nowhere/hokusai"})
-
-
-def test_a_long_start_can_be_stopped(pc):
-    plugins.switch_on("remote-model", {"address": "me@pc"})
-    (pc / "mode").write_text("slow")
-    v = Volta(DEFAULTS, lambda *a, **k: None)
-    v._models = []
-    threading.Timer(0.5, v.stop.set).start()
-    t = time.monotonic()
-    assert v.ready(NAME) is False and time.monotonic() - t < 10 and v.link is None
 
 
 def test_attached_ends_with_the_connection(monkeypatch, capsys):

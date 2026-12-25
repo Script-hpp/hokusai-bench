@@ -454,30 +454,38 @@ window.voltaView = (root, { send, project = "", models = [], hints = [], actions
         make("div", { className: "vo-conn" }, make("p", { textContent: h.command }), make("div", { className: "vo-connb" }, gone))), flip);
     }));
   };
-  // Plugins: parts of Hokusai that only some people need. The fields come from the plugin itself.
-  const plugs = make("ul", { className: "vo-conns" }), plugSay = make("p", { className: "vo-connsay", hidden: true });
+  // Plugins: extras that only some people need. None comes with Hokusai. GitHub is asked only after a click on "Add plugin".
+  const plugs = make("ul", { className: "vo-conns" }), plugSay = make("p", { className: "vo-connsay", hidden: true }), plugOffers = make("ul", { className: "vo-conns", hidden: true });
+  const plugB = make("button", { type: "button", textContent: "Add plugin", onclick: () => plugin("find") });
+  const plugOff = off => [plugB, ...plugs.querySelectorAll("button"), ...plugOffers.querySelectorAll("button")].forEach(b => { b.disabled = off || b.dataset.never === "1"; });
   plugSay.setAttribute("role", "status");
   const plugin = (does, name, settings) => {
     plugSay.hidden = false; plugSay.className = "vo-connsay" + (busy ? " bad" : "");
-    plugSay.textContent = busy ? "Volta is working. Change this when it is done." : does === "on" ? "Connecting" : "One moment";
+    plugSay.textContent = busy ? "Volta is working. Change this when it is done." : ({ on: "Connecting", find: "Asking GitHub for the list", add: "Loading from GitHub" })[does] ?? "One moment";
     if (busy) return;
-    plugs.querySelectorAll("button").forEach(b => { b.disabled = true; });
+    plugOff(true);
     send({ op: "plugin", do: does, name, settings });
   };
   const showPlugs = e => {
-    if (e.problem) { plugSay.hidden = false; plugSay.className = "vo-connsay bad"; plugSay.textContent = e.problem; plugs.querySelectorAll("button").forEach(b => { b.disabled = false; }); return; } // what was typed stays
-    plugSay.hidden = e.does !== "on"; plugSay.className = "vo-connsay"; plugSay.textContent = "Connected. Choose a model in the list below the message. It starts on the other PC with your next order.";
+    if (e.problem) { plugSay.hidden = false; plugSay.className = "vo-connsay bad"; plugSay.textContent = e.problem; plugOff(false); return; } // what was typed stays
+    const said = { on: "Connected. Choose a model in the list below the message. It starts there with your next order.", add: "Added. Fill in the form and connect.", remove: "Removed, with everything you typed." }[e.does] ?? (e.offers && !e.offers.length ? "The list is empty." : "");
+    plugSay.hidden = !said; plugSay.className = "vo-connsay"; plugSay.textContent = said;
+    plugOffers.hidden = !e.offers?.length;
+    plugOffers.replaceChildren(...(e.offers ?? []).map(p => { const b = make("button", { type: "button", className: "primary", textContent: !p.here ? "Add" : p.here === p.version ? "Added" : `Update to ${p.version}`, onclick: () => plugin("add", p.name) });
+      if (!p.works || p.here === p.version) b.dataset.never = "1";
+      return make("li", {}, make("div", { className: "vo-connf" }, make("b", { textContent: p.title }), make("p", { textContent: p.about }), make("p", { textContent: p.rights }), make("p", { textContent: p.works ? "It runs with the same rights as Hokusai itself." : "It does not fit this version of Hokusai. Update Hokusai first." }), make("div", { className: "vo-connb" }, b))); }));
     plugs.replaceChildren(...e.plugins.map(p => {
       const inputs = p.fields.map(f => { const i = field("input", f.label, { type: f.secret ? "password" : "text", autocomplete: "off", value: f.value, placeholder: f.secret && f.set ? "Key is saved. Type to change it" : f.hint }); i.dataset.key = f.key; return i; });
       const form = make("form", { className: "vo-connf", onsubmit: ev => { ev.preventDefault(); plugin("on", p.name, Object.fromEntries(inputs.map(i => [i.dataset.key, i.value]))); } },
         ...inputs.flatMap((i, n) => [make("label", { textContent: p.fields[n].label + (p.fields[n].optional ? " (optional)" : "") }), i]), make("p", { textContent: p.rights }),
         make("div", { className: "vo-connb" }, make("button", { type: "submit", className: "primary", textContent: p.on ? "Connect again" : "Connect" }),
           ...(p.on ? [make("button", { type: "button", className: "ghost", textContent: "Switch off", onclick: () => plugin("off", p.name) })] : []),
-          ...(p.fields.some(f => f.set) ? [make("button", { type: "button", className: "ghost", textContent: "Forget", title: "Switch off and delete address and key", onclick: () => plugin("forget", p.name) })] : [])));
-      return make("li", { className: p.on ? "ok" : "off" }, make("details", { open: e.does === "on" }, make("summary", {}, make("i"), make("div", {}, make("b", { textContent: p.title }), make("small", { textContent: p.on ? `${p.models.length} model${p.models.length === 1 ? "" : "s"} on that PC` : p.about })), make("span", { textContent: p.on ? "On" : "Off" })), form));
+          make("button", { type: "button", className: "ghost", textContent: "Remove", title: "Delete the plugin and what you typed here", onclick: () => plugin("remove", p.name) })));
+      return make("li", { className: p.on ? "ok" : "off" }, make("details", { open: ["on", "add"].includes(e.does) && e.name === p.name }, make("summary", {}, make("i"), make("div", {}, make("b", { textContent: p.title }), make("small", { textContent: p.on ? `${p.models.length} model${p.models.length === 1 ? "" : "s"}` : p.about })), make("span", { textContent: p.on ? "On" : "Off" })), form));
     }));
+    plugOff(false);
   };
-  toolsBody.append(make("div", { className: "vo-connh" }, make("div", {}, make("h3", { textContent: "Tools of other programs" }), make("p", { textContent: "Over MCP, for example your notes, a database, or Blender." })), addB), connForm, connSay, conns, offers, skillH, skillList, hookH, hookForm, hookSay, hooks, make("div", { className: "vo-connh vo-hookh" }, make("div", {}, make("h3", { textContent: "Plugins" }), make("p", { textContent: "Extras for Hokusai. Off until you switch them on." }))), plugSay, plugs, make("h3", { textContent: "Built in" }), toolsList);
+  toolsBody.append(make("div", { className: "vo-connh" }, make("div", {}, make("h3", { textContent: "Tools of other programs" }), make("p", { textContent: "Over MCP, for example your notes, a database, or Blender." })), addB), connForm, connSay, conns, offers, skillH, skillList, hookH, hookForm, hookSay, hooks, make("div", { className: "vo-connh vo-hookh" }, make("div", {}, make("h3", { textContent: "Plugins" }), make("p", { textContent: "Extras that Hokusai does not bring along, for example a model on another PC." })), plugB), plugSay, plugOffers, plugs, make("h3", { textContent: "Built in" }), toolsList);
   const showTools = () => {
     if (toolsP.hidden) return;
     const open = new Set([...toolsList.querySelectorAll("details[open]")].map(d => d.dataset.name));

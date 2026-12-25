@@ -93,18 +93,24 @@ class Volta(Studio):
             self.link = None
 
     def plugin(self, cmd: dict[str, Any]) -> None:
-        """Switch a plugin on or off. Problems go to the form and not into the chat."""
-        problem, name, does = "", str(cmd.get("name") or ""), str(cmd.get("do") or "")
+        """Add, remove or switch a plugin. Problems go to the form and not into the chat."""
+        problem, offers, name, does = "", None, str(cmd.get("name") or ""), str(cmd.get("do") or "")
         try:
-            if self.away and self.model.endswith("@" + name):
+            if does == "find":
+                offers = plugins.offered()
+            elif self.away and self.model.endswith("@" + name):
                 self.unload()
-            if does == "on":
+            if does == "add":
+                plugins.add(name)
+            elif does == "remove":
+                plugins.remove(name)
+            elif does == "on":
                 plugins.switch_on(name, cmd["settings"] if isinstance(cmd.get("settings"), dict) else {})
-            elif does in ("off", "forget"):
-                plugins.switch_off(name, does == "forget")
-        except plugins.PluginError as exc:
+            elif does == "off":
+                plugins.switch_off(name)
+        except (plugins.PluginError, OSError) as exc:
             problem = str(exc)
-        self.say("plugins", plugins=plugins.shown(), does=does, problem=problem)
+        self.say("plugins", plugins=plugins.shown(), offers=offers, does=does, name=name, problem=problem)
 
     def wish(self) -> int:
         """The context the user chose, for the app and the terminal. 0: as much as fits."""
@@ -455,7 +461,7 @@ class Volta(Studio):
         if op == "mcp_list":
             self.servers()
         elif op == "plugins":
-            self.say("plugins", plugins=plugins.shown(), does="", problem="")
+            self.say("plugins", plugins=plugins.shown(), offers=None, does="", name="", problem="")
         elif op == "hooks":
             self.hook(cmd)
         elif op == "context":

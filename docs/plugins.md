@@ -1,18 +1,28 @@
 # Plugins
 
-Ein Plugin ist ein Zusatz, den nicht jeder braucht. Es ist ausgeschaltet, bis der Nutzer es einschaltet. Der Code eines ausgeschalteten Plugins wird nie geladen.
+Ein Plugin ist ein Zusatz, den nicht jeder braucht. Hokusai liefert keines mit. Der Nutzer lädt es selbst und kann es jederzeit entfernen. Der Code eines ausgeschalteten Plugins wird nie ausgeführt.
 
-Entscheidung (2026-12-25): Zuerst ein echtes Plugin bauen und das Format daraus ableiten. Darum liest Hokusai vorerst nur mitgelieferte Plugins, keinen fremden Code und keinen Marktplatz.
+Entscheidung (2026-12-25): Plugins liegen im eigenen Repo [hokusai-plugins](https://github.com/Script-hpp/hokusai-plugins), damit niemand etwas mitbekommt, das er nicht will. Hokusai liest nur diese Liste, keinen fremden Code und keinen Marktplatz.
+
+## Laden und entfernen
+
+In Volta unter „Tools“, „Plugins“, „Add plugin“. Im Terminal: `bench plugins find`, `add`, `on`, `off`, `remove`, jeweils mit dem Namen.
+
+- GitHub wird erst nach diesem Klick gefragt, nie beim Start. Auch eine neue Version kommt nur auf Klick. Im Offline-Modus geht es nicht.
+- Vor dem Laden steht dort, was das Plugin darf. Es läuft mit denselben Rechten wie Hokusai, ohne Sandbox.
+- Jede Datei muss die SHA-256-Prüfsumme aus der Liste haben. Das schützt vor beschädigten Dateien, nicht vor einem gekaperten Repo.
+- `remove` löscht das Plugin und alle Angaben dazu.
+- `api` in `plugin.toml` muss zu `API` in `plugins.py` passen, sonst wird es nicht geladen.
 
 ## Modell auf einem anderen PC (`remote-model`)
 
 Volta arbeitet auf diesem PC, das Modell rechnet auf einem stärkeren.
 
 1. Auf dem starken PC Hokusai installieren und SSH einschalten.
-2. In Volta unter „Tools“, „Plugins“ die Adresse eintragen: `name@pc`. Im Terminal: `bench plugins on`.
+2. Auf dem Laptop das Plugin laden und die Adresse eintragen: `name@pc`. Im Terminal: `bench plugins on remote-model`.
 3. Ein Modell in der Liste wählen, dort steht „runs on another PC“. Mit dem nächsten Auftrag startet es drüben von selbst.
 
-So läuft es: Ein einziger `ssh`-Aufruf startet drüben `hokusai serve MODELL --attached` und öffnet den Tunnel dorthin. Endet er, aus welchem Grund auch immer, sieht Hokusai drüben das Ende der Eingabe und entlädt das Modell. Der Server lauscht nur auf `127.0.0.1`, und sein Schlüssel ist bei jedem Start neu. SSH muss ohne Passwort gehen, und der PC muss SSH schon bekannt sein. Das geht auch über Tailscale.
+So läuft es: Ein einziger `ssh`-Aufruf startet drüben `hokusai serve MODELL --attached` und öffnet den Tunnel dorthin. Endet er, aus welchem Grund auch immer, sieht Hokusai drüben das Ende der Eingabe und entlädt das Modell. Der Server lauscht nur auf `127.0.0.1`, und sein Schlüssel ist bei jedem Start neu. SSH muss ohne Passwort gehen, und der PC muss SSH schon bekannt sein. Welches Netz dazwischen liegt, ist egal: Heimnetz, VPN oder ein eigener Server. Ein bestimmtes VPN braucht es nicht.
 
 Mit Schlüssel oder Webadresse nutzt Volta stattdessen einen Server, den der Nutzer selbst mit `bench serve` gestartet hat:
 
@@ -34,4 +44,4 @@ Grenzen: nur llama.cpp als Gegenstelle (`bench serve`), keine Bilder, nur in Vol
 
 ## Aufbau
 
-Ein Ordner in `src/atelier/plugins/` mit `plugin.toml` (Name, Titel, Zweck, Rechte, Felder) und `plugin.py`. Die App baut das Formular aus den Feldern. Ein Plugin, das Modelle bringt, hat `check(settings)` und `connect(settings, modell, began)`.
+Ein Ordner im Repo `hokusai-plugins` mit `plugin.toml` (Name, Titel, Zweck, Rechte, Version, Felder) und `plugin.py`. Geladen liegt er in `<Datenordner>/plugins/`. Die App baut das Formular aus den Feldern. Ein Plugin, das Modelle bringt, hat `check(settings)` und `connect(settings, modell, began)`. Zum Kern gehören nur der Lader (`plugins.py`), die Anzeige und `bench serve --list` und `--attached` für den anderen PC.
