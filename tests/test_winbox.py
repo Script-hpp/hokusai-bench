@@ -93,3 +93,19 @@ def test_a_program_with_input(room):
     while time.monotonic() < end and not any(e == "ended" for e, _ in said):
         time.sleep(.05)
     assert said[0][1]["boxed"] and "hello Ada" in "".join(d["text"] for e, d in said if e == "out") and said[-1] == ("ended", {"code": 0})
+
+
+def test_the_slow_first_time_is_announced_once(tmp_path, monkeypatch):
+    monkeypatch.setattr("atelier.config.data_dir", lambda: tmp_path)
+    (tmp_path / "volta/sandbox").mkdir(parents=True)
+    said, answers = [], [OSError("no"), "box", "box"]
+
+    def start(*a):
+        if isinstance(x := answers.pop(0), OSError):
+            raise x
+        return x
+    monkeypatch.setattr(W, "start", start)
+    with pytest.raises(T.ToolError):
+        T.win_box(tmp_path, "x", 0, 1, None, heard=said.append)
+    assert T.win_box(tmp_path, "x", 0, 1, None, heard=said.append) == "box" and said == [T.FIRST_BOX] * 2  # it did not work the first time
+    assert T.win_box(tmp_path, "x", 0, 1, None, heard=said.append) == "box" and len(said) == 2

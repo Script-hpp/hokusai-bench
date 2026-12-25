@@ -148,7 +148,7 @@ class Starter:
             locked = T.boxed()
             p: Any
             if locked and sys.platform == "win32":
-                p = self._windows(root, args, home_dir)
+                p = self._windows(root, args, home_dir, lambda t: self.say("notice", message=t))
             else:
                 p = subprocess.Popen(T.box(root, shlex.join(args), window=item["kind"] == "window", home_dir=home_dir) if locked else args, cwd=root, env=env,
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **how)
@@ -158,13 +158,13 @@ class Starter:
             threading.Thread(target=self._read, args=(p,), daemon=True).start()
 
     @staticmethod
-    def _windows(root: Path, args: list[str], home_dir: Path | None) -> winbox.Boxed:
+    def _windows(root: Path, args: list[str], home_dir: Path | None, heard: Callable[[str], None]) -> winbox.Boxed:
         """In the container, with pipes like those of Popen. The sandbox brings its own Python and Node, so those go by name."""
         if not Path(args[0]).is_relative_to(root):
             args = [{"py": "python", "python3": "python"}.get(n := Path(args[0]).stem.lower(), n), *args[1:]]
         (in_read, in_write), (out_read, out_write) = os.pipe(), os.pipe()
         try:
-            p = T.win_box(root, winbox.shell(subprocess.list2cmdline(args)), in_read, out_write, home_dir, extra={"PYTHONUNBUFFERED": "1"})
+            p = T.win_box(root, winbox.shell(subprocess.list2cmdline(args)), in_read, out_write, home_dir, extra={"PYTHONUNBUFFERED": "1"}, heard=heard)
         except BaseException:
             os.close(in_write)
             os.close(out_read)

@@ -16,7 +16,7 @@ Befehle und Programme laufen in einem AppContainer. Das ist eine Windows-Funktio
 
 - Der Projektordner bekommt einen Eintrag in den Zugriffsrechten, `.git` eigene Rechte. Die Rechte des Nutzers bleiben.
 - Leserecht für alle Volta-Container auf Werkzeuge im Benutzerordner: Python, `.cargo/bin`, `.rustup`, `.local/bin`, `.bun/bin`, `.deno/bin`, `go/bin`. Nicht auf ganz `.cargo`, dort kann ein Schlüssel liegen.
-- Python aus dem Microsoft Store und Node sind für Container gesperrt. Volta legt davon Kopien im Datenordner an (`volta/sandbox/tools`). Node braucht etwa 100 MB. Der erste Befehl dauerte dadurch 18 s, mit den Rechten für `.rustup` 28 s. Danach brauchen einfache Befehle 0,2 bis 0,7 s.
+- Python aus dem Microsoft Store und Node sind für Container gesperrt. Volta legt davon Kopien im Datenordner an (`volta/sandbox/tools`). Node braucht etwa 100 MB. Der erste Befehl dauerte dadurch 18 s, mit den Rechten für `.rustup` 28 s. Volta sagt das vorher einmal. Danach brauchen einfache Befehle 0,2 bis 0,7 s.
 - Rust, CMake und `cl` finden Visual Studio im Container nicht selbst. Volta fragt darum einmal außerhalb nach dem Ort des Compilers (etwa 3 s) und gibt ihn weiter.
 - Pro Projekt entsteht ein Container-Profil unter `%LOCALAPPDATA%\Packages\hokusai.volta.*`. Aufgeräumt wird noch nicht.
 

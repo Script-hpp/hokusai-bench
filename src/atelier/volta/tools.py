@@ -477,12 +477,21 @@ def box(root: Path, command: str, window: bool = False, home_dir: Path | None = 
                   "--setenv", "LANG", "C.UTF-8", "--setenv", "PYTHONDONTWRITEBYTECODE", "1", *more, "--chdir", str(root), *shell(command)]
 
 
-def win_box(root: Path, line: str, stdin: int, stdout: int, home_dir: Path | None, net: bool = False, extra: dict[str, str] | None = None) -> winbox.Boxed:
-    """The same promise as box() on Windows. If the folder cannot be locked in, nothing runs."""
+FIRST_BOX = "Setting up the sandbox. This happens once and can take half a minute."
+
+
+def win_box(root: Path, line: str, stdin: int, stdout: int, home_dir: Path | None, net: bool = False, extra: dict[str, str] | None = None,
+            heard: Callable[[str], None] = lambda t: None) -> winbox.Boxed:
+    """The same promise as box() on Windows. If the folder cannot be locked in, nothing runs. heard: told once per PC that the first time is slow."""
     from atelier.config import data_dir
     tools = data_dir() / "volta" / "sandbox"
+    done = tools / "ready"
+    if not done.exists():
+        heard(FIRST_BOX)
     try:
-        return winbox.start(line, root, home_dir or tools / "home", tools / "tools", search_path(), repos(root), stdin, stdout, net, extra)
+        p = winbox.start(line, root, home_dir or tools / "home", tools / "tools", search_path(), repos(root), stdin, stdout, net, extra)
+        done.touch()
+        return p
     except (OSError, UnicodeError) as exc:
         raise ToolError(f"not run, because the sandbox could not start: {exc}") from None
 
@@ -507,7 +516,7 @@ def run(root: Path, command: str, stopped: Callable[[], bool] = lambda: False, t
         p: Any
         if boxed() and sys.platform == "win32":
             with open(os.devnull, "rb") as nothing:
-                p = win_box(root, winbox.shell(command), nothing.fileno(), out.fileno(), home_dir, net)
+                p = win_box(root, winbox.shell(command), nothing.fileno(), out.fileno(), home_dir, net, heard=heard)
         else:
             args: Any = box(root, command, home_dir=home_dir, net=net) if boxed() else command if sys.platform == "win32" else shell(command)
             p = subprocess.Popen(args, shell=sys.platform == "win32", cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, **how)
