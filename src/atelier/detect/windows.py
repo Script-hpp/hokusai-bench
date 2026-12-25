@@ -132,11 +132,13 @@ def power_scheme(text: str) -> str | None:
 
 def _active_scheme() -> str | None:
     try:
-        out = subprocess.run(["powercfg", "/getactivescheme"], capture_output=True, text=True, errors="replace", timeout=5,
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
-    except (OSError, subprocess.SubprocessError):
+        # powercfg writes in the OEM code page; any other one breaks the umlauts in a scheme's own name.
+        result = subprocess.run(["powercfg", "/getactivescheme"], capture_output=True, text=True,
+                                encoding="oem", errors="replace", timeout=5,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError, LookupError):  # LookupError: no "oem" outside Windows
         return None
-    return power_scheme(out or "")
+    return power_scheme(result.stdout or "") if result.returncode == 0 else None
 
 
 def power() -> dict[str, Any]:

@@ -54,3 +54,16 @@ def test_every_task_has_an_english_title():
     root = Path(__file__).parents[1] / "src/atelier/tasks"
     ids = {tomllib.loads(p.read_text(encoding="utf-8"))["id"] for p in root.glob("*/*.toml")}
     assert ids - TASK_TITLES_EN.keys() == set()
+
+
+def test_unknown_power_profile_is_named_in_both_languages(tmp_path):
+    _fake_run(tmp_path)
+    profile = tmp_path / "profile.json"
+    data = json.loads(profile.read_text(encoding="utf-8"))
+    data["power"]["power_profile"] = None
+    profile.write_text(json.dumps(data), encoding="utf-8")
+    write_report([tmp_path], {}, tmp_path / "report.html")
+    de = (tmp_path / "report.html").read_text(encoding="utf-8")
+    en = (tmp_path / "report.en.html").read_text(encoding="utf-8")
+    assert "Energieprofil unbekannt" in de
+    assert "power profile unknown" in en
