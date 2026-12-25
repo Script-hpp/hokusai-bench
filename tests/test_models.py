@@ -1,5 +1,6 @@
 import os
 import hashlib
+import dataclasses
 import json
 
 import httpx
@@ -355,11 +356,14 @@ def test_the_first_model_fits_the_pc():
     assert names(disk=10 * 2**30, total_mb=32000, unified=True) == ["qwen3.5-9b-q4_k_m", "qwen3-4b"]
 
 
-def test_working_model_is_in_the_starter_set_but_not_in_the_score(tmp_path):
+def test_working_model_is_in_the_starter_set_but_not_in_the_score(tmp_path, monkeypatch):
     ref = models.reference_set()
     m = ref["work"][0]
     assert m.quick and m.id not in {x.id for x in ref["models"]} and models.STARTERS[0]["id"] == m.id
     assert sum(size for _, _, size in m.pieces()) == m.size and m.table < m.size
+    # Small files instead of 25 GB: Windows really reserves the space.
+    m = dataclasses.replace(m, size=300, parts=[{**p, "size": 100} for p in m.parts])
+    monkeypatch.setattr(models, "all_references", lambda: [m])
     cfg = json.loads(json.dumps(DEFAULTS))
     cfg["paths"]["model_dirs"] = [str(tmp_path)]
     cfg["paths"]["download_dir"] = str(tmp_path)
