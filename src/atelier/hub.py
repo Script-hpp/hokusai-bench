@@ -170,8 +170,32 @@ def _get_json(c: httpx.Client, url: str, **params: Any) -> Any:
 CHAT_PIPELINES = {None, "text-generation", "image-text-to-text", "text2text-generation", "conversational"}
 
 
+# Accounts we looked up on Hugging Face on 2026-12-25. Its own check mark is no help here: Qwen, Z.ai and
+# others do not have it. Whatever a maker publishes later counts at once, only new makers have to be added. Names are compared exactly, so a look-alike gets nothing.
+MAKERS = frozenset(("google", "Qwen", "openai", "meta-llama", "facebook", "microsoft", "mistralai", "deepseek-ai", "nvidia", "zai-org",
+                    "ibm-granite", "LiquidAI", "moonshotai", "MiniMaxAI", "allenai", "HuggingFaceTB", "CohereLabs", "tencent", "baidu",
+                    "ByteDance-Seed", "apple", "tiiuae", "stepfun-ai", "XiaomiMiMo", "LGAI-EXAONE", "internlm",
+                    "meta-models", "thinkingmachines", "openbmb", "NousResearch", "OpenGVLab", "EleutherAI", "bigscience", "TinyLlama",
+                    "openai-community", "ornith-ai", "prism-ml"))
+PACKERS = frozenset(("unsloth", "ggml-org", "lmstudio-community", "bartowski", "RedHatAI"))  # known for converting models of others
+
+
+def trust(repo: str, base: str | list[str] | None = None) -> dict[str, str] | None:
+    """Where a repo comes from: "official" (the maker's own account) or "verified" (a known converter, and
+    the model it names as its source belongs to a maker). None: we do not know the account, or the model
+    was changed by somebody else. This says who published it, not that every file was checked."""
+    owner = repo.split("/")[0]
+    if owner in MAKERS:
+        return {"level": "official", "maker": owner}
+    bases = [base] if isinstance(base, str) else [b for b in base or [] if isinstance(b, str)]
+    makers = {b.split("/")[0] for b in bases}
+    if owner in PACKERS and makers and makers <= MAKERS:
+        return {"level": "verified", "maker": sorted(makers)[0]}
+    return None
+
+
 def search(query: str, limit: int = 20, c: httpx.Client | None = None) -> list[dict[str, Any]]:
-    """GGUF repos on HF matching query, most downloaded first."""
+    """GGUF repos on HF matching query: known sources first, then by downloads."""
     c = c or client()
     params = [("filter", "gguf"), ("sort", "downloads"), ("limit", str(limit * 2))]
     if query.strip():
@@ -193,8 +217,9 @@ def search(query: str, limit: int = 20, c: httpx.Client | None = None) -> list[d
             "license": card.get("license"),
             "pipeline": card.get("pipeline_tag"),
             "updated": (m.get("lastModified") or "")[:10],
+            "trust": trust(m["id"], card.get("base_model")),
         })
-    return out[:limit]
+    return sorted(out[:limit], key=lambda m: not m["trust"])  # known sources first, each group by downloads
 
 
 def _classify(name: str) -> str:

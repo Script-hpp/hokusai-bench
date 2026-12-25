@@ -10,7 +10,7 @@ import math
 import hashlib
 import time
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
 from typing import Any, Callable
@@ -44,9 +44,16 @@ class RefModel:
     quick: bool = False
     mmproj: str | None = None
     mmproj_sha256: str | None = None
+    parts: list[dict[str, Any]] = field(default_factory=list)  # further files of a split model
+    table: int = 0  # bytes that are only read on demand (n-gram table)
 
     def to_dict(self) -> dict[str, Any]:
         return dict(self.__dict__)
+
+    def pieces(self) -> list[tuple[str, str, int]]:
+        """(file name, SHA-256, size) of every file. `size` is the size of all together."""
+        rest = [(Path(p["file"]).name, p["sha256"], p["size"]) for p in self.parts]
+        return [(Path(self.file).name, self.sha256, self.size - sum(r[2] for r in rest)), *rest]
 
 
 def reference_set() -> dict[str, Any]:
@@ -55,17 +62,18 @@ def reference_set() -> dict[str, Any]:
     data = tomllib.loads(raw.decode())
     models = [RefModel(**m) for m in data["model"]]
     jury = [RefModel(**m) for m in data.get("jury", [])]
+    work = [RefModel(**m) for m in data.get("work", [])]
     for m in models:
         if m.tier not in TIERS:
             raise ValueError(f"Referenz {m.id}: unbekannte Stufe {m.tier}")
     return {"version": data["version"], "hash": hashlib.sha256(raw).hexdigest()[:12], "models": models,
-            "jury": jury}
+            "jury": jury, "work": work}
 
 
 def all_references() -> list[RefModel]:
-    """Performance models and the jury (the jury does not count toward the PC score)."""
+    """Performance models, the working model and the jury (the last two do not count toward the PC score)."""
     ref = reference_set()
-    return [*ref["models"], *ref["jury"]]
+    return [*ref["models"], *ref["work"], *ref["jury"]]
 
 
 def find_reference(key: str) -> RefModel | None:
@@ -104,6 +112,17 @@ def local_files(cfg: dict) -> list[Path]:
     return out
 
 
+def _pieces_at(ref: RefModel, first: Path) -> list[tuple[Path, str, int]] | None:
+    """The files of a reference model beside `first`. None if one is missing or has another size."""
+    out = [(first.parent / name, sha, size) for name, sha, size in ref.pieces()]
+    return out if all(f.is_file() and f.stat().st_size == size for f, _, size in out) else None
+
+
+def _known_hash(cache: hub.HashCache, f: Path, size: int) -> str | None:
+    hit = cache.data.get(str(f.resolve()))
+    return hit["sha256"] if hit and hit["size"] == size and hit["mtime"] == f.stat().st_mtime else None
+
+
 def reference_status(cfg: dict, verify: bool = False, emit: Emit = _noop,
                      force: bool = False) -> list[dict[str, Any]]:
     """Each reference model: present?, and does its hash match?
@@ -122,30 +141,32 @@ def reference_status(cfg: dict, verify: bool = False, emit: Emit = _noop,
         todo = []
         for ref in all_references():
             for cand in by_name.get(Path(ref.file).name, []):
-                hit = cache.data.get(str(cand.resolve()))
-                size = cand.stat().st_size
-                if size == ref.size and not (hit and hit["size"] == size and hit["mtime"] == cand.stat().st_mtime):
-                    todo.append(size)
+                files_ = _pieces_at(ref, cand)
+                todo += [size for f, _, size in files_ or [] if not _known_hash(cache, f, size)]
         emit({"event": "verify_plan", "files": len(todo), "bytes": sum(todo)})
     out = []
     for ref in all_references():
         row: dict[str, Any] = {**ref.to_dict(), "path": None, "status": "missing"}
         for cand in by_name.get(Path(ref.file).name, []):
-            if cand.stat().st_size != ref.size:
+            files_ = _pieces_at(ref, cand)
+            if files_ is None:
                 row.update(path=str(cand), status="different")
                 continue
-            hit = cache.data.get(str(cand.resolve()))
-            fresh = hit and hit["size"] == ref.size and hit["mtime"] == cand.stat().st_mtime
-            if fresh:
-                digest = hit["sha256"]
-            elif verify:
-                emit({"event": "hash", "id": ref.id, "file": cand.name})
-                digest = cache.get(cand, lambda d, t, i=ref.id: emit(
-                    {"event": "progress", "id": i, "phase": "hash", "done": d, "total": t}))
-            else:
-                row.update(path=str(cand), status="unverified")
+            state = "ok"
+            for f, sha, size in files_:
+                digest = _known_hash(cache, f, size)
+                if not digest and verify:
+                    emit({"event": "hash", "id": ref.id, "file": f.name})
+                    digest = cache.get(f, lambda d, t, i=ref.id: emit(
+                        {"event": "progress", "id": i, "phase": "hash", "done": d, "total": t}))
+                if digest and digest != sha:
+                    state = "different"
+                    break
+                if not digest:
+                    state = "unverified"
+            row.update(path=str(cand), status=state)
+            if state == "unverified":
                 break
-            row.update(path=str(cand), status="ok" if digest == ref.sha256 else "different")
             if row["status"] == "ok":
                 break
         out.append(row)
@@ -322,7 +343,7 @@ FIT_TEXT = {"ok": "passt", "tight": "knapp", "too_big": "zu groß", "unknown": "
 
 # The first model for somebody who has none yet, strongest first. The order comes from our own tests (darwin.ORDER).
 STARTERS = (
-    {"name": "Qwen4 35B A3B", "id": "qwen4-35b-a3b-ud-iq2_s", "repo": "unsloth/Qwen4-35B-A3B-GGUF", "file": "UD-IQ2_S", "size": 25_540_333_856, "table": 11_520_258_048, "eyes": 900_000_000},
+    {"name": "Qwen4 35B A3B", "id": "qwen4-35b-a3b-ud-iq2_s", "repo": "qwen4-35b-a3b-ud-iq2_s", "file": None, "size": 25_540_333_856, "table": 11_520_258_048, "eyes": 900_000_000},
     {"name": "Qwen3.5 9B", "id": "qwen3.5-9b-q4_k_m", "repo": "unsloth/Qwen3.5-9B-GGUF", "file": "Qwen3.5-9B-Q4_K_M.gguf", "size": 5_680_522_464, "table": 0, "eyes": 920_000_000},
     {"name": "Qwen3 4B", "id": "qwen3-4b", "repo": "qwen3-4b", "file": None, "size": 2_497_280_256, "table": 0, "eyes": 0},
     {"name": "Qwen3 1.7B", "id": "qwen3-1.7b", "repo": "qwen3-1.7b", "file": None, "size": 1_107_409_472, "table": 0, "eyes": 0},
@@ -360,7 +381,7 @@ def pull(cfg: dict, source: str, wanted: str | None = None, revision: str = "mai
     if ref:
         info = hub.repo_info(ref.repo, ref.revision, c)
         file = hub.pick_file(info, ref.file)
-        if file.sha256 != [ref.sha256]:
+        if file.sha256 != [sha for _, sha, _ in ref.pieces()]:
             raise hub.HubError(hub.tr(
                 f"{ref.id}: Hash auf Hugging Face weicht von der Referenz ab, Download abgebrochen",
                 f"{ref.id}: the file on Hugging Face changed, download stopped"))

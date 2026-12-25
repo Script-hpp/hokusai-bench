@@ -56,7 +56,7 @@ lv.oninput=()=>{held=true;cancelAnimationFrame(snap);aim=(lv.value-1)/N;const n=
 lv.onchange=()=>{held=false;const a=+lv.value,b=level,t0=performance.now();if(calm.matches){lv.value=b;aim=(b-1)/N;done(level);return}(function go(){const k=Math.min(1,(performance.now()-t0)/420),e=1-Math.exp(-7*k)*Math.cos(9*k),v=k<1?a+(b-a)*e:b;lv.value=v;aim=(v-1)/N;if(k<1)snap=requestAnimationFrame(go);else done(level)})()};
 lv.onkeydown=e=>{const d={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1,PageUp:1,PageDown:-1}[e.key],n=e.key==='Home'?1:e.key==='End'?N+1:d?Math.min(N+1,Math.max(1,level+d)):0;if(!n)return;e.preventDefault();held=false;if(n!==level){set(n);done(level)}};
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',paint);
-let last=performance.now();(function loop(t){const dt=Math.min(.05,Math.max(0,(t-last)/1000));last=t;if(!box.isConnected)return;if(box.offsetParent){if(working)wake();wave(t,dt)}requestAnimationFrame(loop)})(last);
+let last=performance.now(),shown=false;(function loop(t){const dt=Math.min(.05,Math.max(0,(t-last)/1000));last=t;if(!box.isConnected)return;const seen=!!box.offsetParent;if(seen){if(working||!shown)wake();wave(t,dt)}shown=seen;requestAnimationFrame(loop)})(last);
 set(2);
 return{get level(){return level},set,wake,busy:b=>{working=b}};
 };

@@ -17,17 +17,21 @@ window.volta = (() => {
       await invoke("bench_send", { job: "volta", message });
     } catch (e) { running = working = false; fail(String(e)); }
   };
-  // Projects are always in the sidebar, with the chats of the open one below it.
+  // The sidebar holds the last three projects, with the newest chats of the open one. All others are on the start page.
+  const FEW = 3;
   const side = document.getElementById("vo-side");
   let now = null;
   const go = m => { window.show?.("volta"); if (working) return window.toast?.("Volta is still working. Stop it first, or wait.", true); send(m); };
   function sidebar() {
     const row = (cls, text, title, onclick) => make("button", { type: "button", className: cls, textContent: text, title, onclick });
-    side.replaceChildren(...(info?.recent ?? []).flatMap(p => {
+    const all = info?.recent ?? [], some = all.slice(0, FEW), at = view ? all.findIndex(p => p.path === now?.path) : -1;
+    if (at >= FEW) some[FEW - 1] = all[at];
+    side.replaceChildren(...some.flatMap(p => {
       const open = view && now?.path === p.path;
       return [row("vo-proj" + (open ? " on" : ""), p.name, p.path, () => (open ? window.show?.("volta") : go({ op: "open", project: p.path }))),
-        ...(open ? now.chats.slice(0, 5).map(c => row("vo-chat" + (c.id === now.chat ? " on" : ""), c.title, `${c.title}\n${ago(c.at)}`, () => (c.id === now.chat ? window.show?.("volta") : go({ op: "open", project: p.path, chat: c.id })))) : [])];
-    }), row("vo-proj add", "+ New project", "New project, or a folder you already have", () => { if (working) return go(); window.show?.("volta"); choose(); sidebar(); }));
+        ...(open ? now.chats.slice(0, FEW).map(c => row("vo-chat" + (c.id === now.chat ? " on" : ""), c.title, `${c.title}\n${ago(c.at)}`, () => (c.id === now.chat ? window.show?.("volta") : go({ op: "open", project: p.path, chat: c.id })))) : [])];
+    }), ...(all.length > some.length ? [row("vo-proj add", `All projects (${all.length})`, "Every project, with a search", () => { if (working) return go(); window.show?.("volta"); every = true; choose(); sidebar(); root.querySelector(".vo-find")?.focus(); })] : []),
+      row("vo-proj add", "+ New project", "New project, or a folder you already have", () => { if (working) return go(); window.show?.("volta"); every = false; choose(); sidebar(); }));
   }
   let leaving = false; // the user pressed Unload
   let next = null, free = 0; // the model that is loading, free memory in MB
@@ -37,7 +41,7 @@ window.volta = (() => {
 
   // -- start page: new project, recent ones, any folder ----------------------------------------
   const ago = at => { const m = (Date.now() / 1000 - at) / 60; return m < 2 ? "just now" : m < 60 ? `${Math.round(m)} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : m < 2880 ? "yesterday" : `${Math.round(m / 1440)} days ago`; };
-  let browsing = false, typed = "";
+  let browsing = false, typed = "", every = false; // every: the whole list of projects is open
   function choose() {
     view = null;
     const open = path => send({ op: "open", project: path });
@@ -46,18 +50,29 @@ window.volta = (() => {
     name.setAttribute("aria-label", "Name of the new project");
     const form = make("form", { className: "vo-new", onsubmit: e => { e.preventDefault(); if (typed.trim()) send({ op: "create", name: typed.trim(), path: browsing ? dirs?.path : "" }); else name.focus(); } },
       name, make("button", { type: "submit", className: "primary", textContent: "Create" }));
-    const recent = info?.recent ?? [], had = document.activeElement?.closest?.(".vo-new");
+    const recent = info?.recent ?? [], old = root.querySelector(".vo-find"), finding = !!old && document.activeElement === old;
+    // A few to go on with. The rest opens on a click, with a search as soon as the list gets long.
+    const list = make("div"), find = make("input", { type: "search", className: "vo-find", placeholder: "Find a project", value: old?.value ?? "", spellcheck: false, oninput: () => fill() });
+    find.setAttribute("aria-label", "Find a project");
+    const fill = () => {
+      const word = find.value.trim().toLowerCase(), hits = !every ? recent.slice(0, 5) : recent.filter(r => `${r.name} ${r.path}`.toLowerCase().includes(word));
+      list.replaceChildren(...hits.map(r => row(r.name, r.last || r.path, () => open(r.path), ago(r.at))), ...(hits.length ? [] : [make("p", { textContent: "No project with this name." })]),
+        ...(!every && recent.length > 5 ? [make("button", { type: "button", className: "link small vo-all", textContent: `Show all ${recent.length}`, onclick: () => { every = true; choose(); root.querySelector(".vo-find")?.focus(); } })] : []));
+    };
+    fill();
+    const had = document.activeElement?.closest?.(".vo-new");
     root.replaceChildren(make("header", { className: "eu-top" }, make("h1", { textContent: "Volta" }), make("span", { textContent: "Works on your files, on your PC" })),
       make("div", { className: "vo-open" }, make("div", {}, make("h2", { textContent: "What are we working on?" }),
         make("h3", { textContent: "New project" }), form,
         make("p", { textContent: `Creates a folder in ${browsing && dirs ? dirs.path : info?.home ?? "your projects"}.` }),
-        ...(recent.length ? [make("h3", { textContent: "Go on with" }), ...recent.map(r => row(r.name, r.last || r.path, () => open(r.path), ago(r.at)))] : []),
+        ...(recent.length ? [make("h3", { textContent: every ? "All projects" : "Go on with" }), ...(every && recent.length > 5 ? [find] : []), list] : []),
         make("h3", { textContent: "A folder you already have" }),
         ...(!browsing ? [make("button", { type: "button", textContent: "Choose a folder", onclick: () => { browsing = true; choose(); send({ op: "browse", path: dirs?.path ?? "" }); } })] : [
           make("div", { className: "vo-here" }, make("button", { type: "button", className: "small", textContent: "Up", disabled: !dirs?.parent, onclick: () => send({ op: "browse", path: dirs.parent }) }),
             make("code", { textContent: dirs?.path ?? "" }), make("button", { type: "button", className: "primary small", textContent: "Open this folder", disabled: !dirs, onclick: () => open(dirs.path) })),
           make("div", { className: "vo-dirs" }, ...(dirs?.folders ?? []).map(n => row(n.name, "", () => send({ op: "browse", path: n.path }))),
             ...(dirs && !dirs.folders.length ? [make("p", { textContent: "No folders in here." })] : []))]))));
+    if (finding && find.isConnected) find.focus();
     if (had) { name.focus(); name.setSelectionRange(typed.length, typed.length); }
   }
   let wanted = null; // chosen by Darwin, taken over once

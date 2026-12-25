@@ -79,3 +79,13 @@ Gemessen am 2026-12-24 mit Qwen4 35B IQ2_S (Arc B390, Vulkan), ein Durchgang pro
 | `ngram-simple` und MTP | 129 | 35 | 30 |
 
 „Code ändern“ gab viel vorhandenen Text wieder, im Alltag ist der Gewinn oft kleiner. Offen: Darwin könnte das Hilfsmodell MTP anbieten, wenn genug Speicher frei ist.
+
+## Simulation ohne Download (2026-12-25)
+
+In der App: Models → Hugging Face → „Simulate on my PC“. Dahinter steht `bench darwin <besitzer/repo> --json`. Gelesen werden nur die Dateiköpfe, das dauert etwa 5 bis 9 Sekunden, beim zweiten Mal weniger.
+
+- **Speicher:** aus den genauen Tensorgrößen, mit Reserve für Chat und andere Programme.
+- **Tempo:** zuerst Messungen anderer Versionen desselben Modells auf diesem PC. Fehlen sie, nimmt `pace()` den mittleren Abstand zwischen Formel und Messung aller Modelle gleicher Bauart (dicht oder MoE). Auf dem Referenz-Laptop lagen neun Modelle zwischen 1,12 und 1,37 (dicht) und 0,80 und 1,11 (MoE). Die App zeigt darum eine Spanne von ±25 Prozent. Ohne eine einzige Messung gibt es keine Zahl.
+- **Qualität:** aus den Bits pro Gewicht geschätzt. Das vergleicht nur Versionen desselben Modells und sagt nichts darüber, wie gut das Modell selbst ist.
+
+**Herkunft:** `hub.trust()` kennt die Konten der Hersteller (`official`) und bekannte Konvertierer (`verified`, nur wenn das genannte Ursprungsmodell von einem Hersteller stammt). Die App zeigt für beide dasselbe Zeichen „✓ Verified“ und schreibt dazu, wer das Modell gemacht und wer es umgewandelt hat. Neue Modelle dieser Konten sind sofort markiert. Neue Hersteller kommen von Hand in die Liste.

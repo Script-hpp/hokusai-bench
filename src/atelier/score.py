@@ -114,9 +114,11 @@ def run(cfg: dict, ids: list[str] | None = None, quick: bool = False, emit: Emit
 
     # Own models: named in ids but not in the reference set, or all of them with own=True.
     # A file with a reference name but other content ("different") counts as an own model.
-    ref_paths = {str(Path(r["path"]).resolve()) for r in status.values()
-                 if r.get("path") and r["status"] in ("ok", "unverified")}
-    ref_ids = {m.id for m in models_mod.all_references()}
+    # So does the working model of the starter set: it is not part of the PC score.
+    work = {m.id for m in models_mod.reference_set()["work"]}
+    ref_paths = {str(Path(r["path"]).resolve()) for i, r in status.items()
+                 if i not in work and r.get("path") and r["status"] in ("ok", "unverified")}
+    ref_ids = {m.id for m in models_mod.all_references()} - work
     for g in profile.get("models") or []:
         if str(Path(g["path"]).resolve()) in ref_paths or g["name"] in ref_ids:
             continue

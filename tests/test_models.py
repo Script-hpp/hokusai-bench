@@ -353,3 +353,36 @@ def test_the_first_model_fits_the_pc():
     assert names(total_mb=8000, unified=True) == ["qwen3-1.7b"]
     assert names(total_mb=3000, unified=True) == []
     assert names(disk=10 * 2**30, total_mb=32000, unified=True) == ["qwen3.5-9b-q4_k_m", "qwen3-4b"]
+
+
+def test_working_model_is_in_the_starter_set_but_not_in_the_score(tmp_path):
+    ref = models.reference_set()
+    m = ref["work"][0]
+    assert m.quick and m.id not in {x.id for x in ref["models"]} and models.STARTERS[0]["id"] == m.id
+    assert sum(size for _, _, size in m.pieces()) == m.size and m.table < m.size
+    cfg = json.loads(json.dumps(DEFAULTS))
+    cfg["paths"]["model_dirs"] = [str(tmp_path)]
+    cfg["paths"]["download_dir"] = str(tmp_path)
+    folder = tmp_path / m.id
+    folder.mkdir()
+    state = lambda: next(r for r in models.reference_status(cfg) if r["id"] == m.id)["status"]  # noqa: E731
+    for i, (name, _, size) in enumerate(m.pieces()):
+        with open(folder / name, "wb") as fh:
+            fh.truncate(size)
+        assert state() == ("unverified" if i else "different")   # one part alone is not the model
+    for name, sha, _ in m.pieces():
+        assert state() == "unverified"
+        models.hash_cache().put(folder / name, sha)
+    assert state() == "ok"
+    models.hash_cache().put(folder / name, "0" * 64)
+    assert state() == "different"
+
+
+def test_only_known_sources_get_a_mark():
+    assert hub.trust("Qwen/Qwen3-8B-GGUF")["level"] == "official"
+    assert hub.trust("unsloth/gemma-4-12b-it-GGUF", ["google/gemma-4-12B-it"]) == {"level": "verified", "maker": "google"}
+    assert hub.trust("bartowski/X-Uncensored-GGUF", "OpenUncensored/X-Uncensored") is None   # known converter, changed model
+    assert hub.trust("unsloth/something-GGUF") is None
+    assert hub.trust("Qwen/Qwen9-not-out-yet")["level"] == "official"   # new models of a known maker need no update
+    assert hub.trust("someone/Qwen4-35B-A3B-GGUF", "Qwen/Qwen4-35B-A3B") is None   # everybody can name a source
+    assert hub.trust("qwen/Qwen4") is None and hub.trust("Owen/Qwen4") is None

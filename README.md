@@ -72,7 +72,7 @@ Tests models and your PC: speed, logic, code, tool use, drawing, 3D. Code does t
 | **macOS** (Apple Silicon) | `Hokusai.Bench_<version>_aarch64.dmg` |
 | **Linux** | `.AppImage`, `.deb` or `.rpm` |
 
-Then: **Install engine → Download quick set → Measure.** Plan about 10 GB of disk space and plug in your charger. The [guide](docs/guide.md) shows every step with pictures.
+Then: **Install engine → Download quick set → Measure.** Plan 10 to 55 GB of disk space, depending on your PC (the button shows the size), and plug in your charger. The [guide](docs/guide.md) shows every step with pictures.
 
 <details>
 <summary><b>Your system warns you at the first start?</b></summary>

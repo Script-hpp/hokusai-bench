@@ -36,6 +36,15 @@
       <div id="pc-hero"></div>
       <div id="pc-first" hidden></div>
 
+      <div id="start" class="part" hidden>
+        <div class="part-head"><h2>Where to start</h2><button id="start-x" class="link small" type="button">Hide</button></div>
+        <div class="cards">
+          <button type="button" data-goto="volta"><b>Get work done</b><span>AI writes and changes files in your folder</span></button>
+          <button type="button" data-goto="euler"><b>Build in 3D</b><span>One sentence becomes an object</span></button>
+          <button type="button" data-goto="run"><b>Compare models</b><span>See which one is best on this PC</span></button>
+        </div>
+      </div>
+
       <div class="part">
         <div class="part-head">
           <h2>Your models</h2>
@@ -152,7 +161,7 @@
     <!-- Benchmark -->
     <section id="page-run" class="page">
       <div class="voyage"><canvas id="run-sky" aria-hidden="true"></canvas>
-        <div role="status"><h1 id="run-title"></h1><p id="run-line"></p></div></div>
+        <div role="status"><h1 id="run-title"></h1><p id="run-line"></p><p id="run-more"></p></div></div>
 
       <div id="run-now" class="run-now" hidden>
         <div class="live-easel"><canvas width="256" height="256" aria-label="Live canvas"></canvas><div class="live-cap muted small"></div></div>
@@ -263,7 +272,7 @@
   <dialog id="vn-dlg" class="vn-dlg" aria-labelledby="vn-title">
     <div class="vn-close"><img id="vn-img" alt=""></div>
     <div class="vn-plate"><h2 id="vn-title"></h2><p id="vn-by"></p><p id="vn-points"></p></div>
-    <button type="button" id="vn-prev" aria-label="Previous picture">‹</button><button type="button" id="vn-next" aria-label="Next picture">›</button>
+    <button type="button" id="vn-prev" aria-label="Previous picture"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button><button type="button" id="vn-next" aria-label="Next picture"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
     <button type="button" id="vn-x" class="ghost" autofocus>Close</button>
   </dialog>
 
@@ -287,6 +296,7 @@
 
   <div id="toast" class="toast" hidden></div>
   <dialog id="why" class="why"></dialog>
+  <script src="dropdown.js"></script>
   <script src="scene.js"></script>
 <script src="wave.js"></script>
   <script src="euler.js"></script>

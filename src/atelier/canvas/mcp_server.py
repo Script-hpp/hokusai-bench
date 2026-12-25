@@ -8,6 +8,7 @@ Every canvas change is written to the easel state file, so `bench canvas` shows 
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import tempfile
@@ -61,11 +62,19 @@ def build_server(workdir: Path, session: str = "default", palette: str = "water"
     turn = {"n": 0}
     easel_path = state_file()
 
-    def publish(c: Canvas) -> None:
-        data = {**c.state(), "session": session, "time": time.time()}
+    def show(data: dict[str, Any]) -> None:
         tmp = easel_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data), encoding="utf-8")
-        os.replace(tmp, easel_path)
+        tmp.write_text(json.dumps({**data, "session": session, "time": time.time()}), encoding="utf-8")
+        for wait in (0.01, 0.03, 0.1, None):
+            try:
+                return os.replace(tmp, easel_path)
+            except PermissionError:  # Windows: the app reads the file right now
+                if wait is None:
+                    raise
+                time.sleep(wait)
+
+    def publish(c: Canvas) -> None:
+        show(c.state())
 
     def save_frames(c: Canvas) -> None:
         # All frames for the animation grader (Suite D), kept in the work folder like scene.json.
@@ -106,7 +115,16 @@ def build_server(workdir: Path, session: str = "default", palette: str = "water"
         tmp.write_text(json.dumps(sc.state()), encoding="utf-8")
         os.replace(tmp, workdir / "scene.json")
 
+    def publish_scene(sc: scene3d.Scene) -> None:
+        try:
+            picture = base64.b64encode(scene3d.render(sc, 256)).decode() if sc.shapes else None
+            show({"image": picture and "data:image/png;base64," + picture, "steps": len(sc.shapes),
+                  "last": (sc.shapes[-1].name or sc.shapes[-1].kind) if sc.shapes else None})
+        except Exception:  # noqa: BLE001 - the live picture must never break building
+            pass
+
     scene.listeners.append(save_scene)
+    scene.listeners.append(publish_scene)
     scene.listeners.append(lambda sc: record("scene", {"shapes": sc.state()}))
     mcp = FastMCP("atelier", instructions=(
         "Atelier-Werkbank. Leinwand-Werkzeuge: Farben sind einzelne Palettenzeichen, '.' ist transparent. "
