@@ -80,6 +80,10 @@ const act=async s=>{
 const facts=()=>{const d=document.documentElement,b=document.body,out={title:document.title,text:(b?.innerText||'').replace(/\n{2,}/g,'\n').trim().slice(0,2500)};
   out.controls=[...document.querySelectorAll('button,a[href],input,select,textarea')].filter(seen).slice(0,30).map(e=>`${e.tagName.toLowerCase()}${e.id?'#'+e.id:''} ${J((e.innerText||e.value||e.placeholder||'').trim().slice(0,40))}${e.disabled?' (disabled)':''}`);
   if(d.scrollWidth>innerWidth+2)out.wide=[d.scrollWidth,innerWidth];
+  const tag=e=>e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/)[0]:'');
+  out.gone=[...document.querySelectorAll('body *')].filter(e=>{if(!seen(e)||e.ownerSVGElement)return false;const c=getComputedStyle(e);if(c.visibility!=='visible')return false;const w=e.offsetWidth,h=e.offsetHeight;
+    if(/^(CANVAS|IMG|VIDEO|svg)$/.test(e.tagName)){const q=e.getBoundingClientRect();return q.width<1||q.height<1}
+    return w<2&&h>20&&c.overflowX!=='visible'&&(e.children.length>0||e.textContent.trim()!=='')}).slice(0,5).map(e=>{const q=e.getBoundingClientRect();return[tag(e),Math.round(q.width),Math.round(q.height)]});
   out.canvas=[...document.querySelectorAll('canvas')].slice(0,4).map(c=>`${c.width}x${c.height}`);return out};
 const go=async()=>{await wait(700);for(const s of steps){try{await act(s);did.push([s,''])}catch(e){did.push([s,String(e?.message||e)])}await wait(200)}
   await wait(200);let f={};try{f=facts()}catch(e){add('error',e)}
@@ -249,11 +253,14 @@ def report(d: dict[str, Any]) -> tuple[bool, str, str]:
         lines += ["messages:", *other]
     if d.get("wide"):
         lines.append(f"the content is {d['wide'][0]} px wide, but the window only {d['wide'][1]} px")
+    gone = [f"{t} is {w} px wide and {h} px high" for t, w, h in d.get("gone") or []]
+    if gone:  # no error for the browser, but the user sees nothing there
+        lines += ["cannot be seen, although it is not hidden:", *(f"- {g}. Nobody sees what is in it. Unless that is on purpose, give it a size" for g in gone)]
     if d.get("canvas"):
         lines.append(f"canvas: {', '.join(d['canvas'])}")
     if d.get("controls"):
         lines += ["controls:", *(f"- {c}" for c in d["controls"])]
     lines += ["visible text:", d.get("text") or "(none)"]
     n = len(bad)
-    short = f"{n} error{'' if n == 1 else 's'}: {bad[0]}" if bad else f"Step failed: {failed[0][0]}: {failed[0][1]}" if failed else "Works" + (f", {len(d['did'])} step{'' if len(d['did']) == 1 else 's'} done" if d.get("did") else "")
+    short = f"{n} error{'' if n == 1 else 's'}: {bad[0]}" if bad else f"Step failed: {failed[0][0]}: {failed[0][1]}" if failed else "Works" + (f", {len(d['did'])} step{'' if len(d['did']) == 1 else 's'} done" if d.get("did") else "") + (f", but {gone[0]}" if gone else "")
     return not bad and not failed, short[:140], "\n".join(lines)
