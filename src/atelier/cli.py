@@ -984,6 +984,30 @@ def cmd_serve(args, cfg) -> int:
     return serve.run(cfg, args.model, args.port, args.ctx, lambda t: console.print(t, markup=False, highlight=False, soft_wrap=True))
 
 
+def cmd_plugins(args, cfg) -> int:
+    from atelier import plugins
+
+    try:
+        if args.do == "on":
+            from getpass import getpass
+            given = {}
+            for f in next((p["fields"] for p in plugins.shown() if p["name"] == args.name), []):
+                keep = " (leer: wie bisher)" if f["set"] else ""
+                given[f["key"]] = getpass(f"{f['label']}{keep}: ") if f["secret"] else input(f"{f['label']}{keep}, {f['hint']}: ") or f["value"]
+            found = plugins.switch_on(args.name, given)
+            console.print(f"Eingeschaltet. Modelle: {', '.join(m['id'] for m in found) or 'keine'}", markup=False)
+        elif args.do in ("off", "forget"):
+            plugins.switch_off(args.name, args.do == "forget")
+            console.print("Ausgeschaltet." if args.do == "off" else "Ausgeschaltet, Angaben gelöscht.")
+        else:
+            for p in plugins.shown():
+                console.print(f"{'●' if p['on'] else '○'} {p['name']}: {p['about']}\n  {p['rights']}", markup=False, highlight=False)
+        return 0
+    except (plugins.PluginError, EOFError) as exc:
+        console.print(str(exc) or "Abgebrochen.", markup=False)
+        return 1
+
+
 def cmd_later(name: str, milestone: str):
     def run(args, cfg) -> int:
         console.print(f"[yellow]`bench {name}` folgt in Meilenstein {milestone}.[/]")
@@ -1163,6 +1187,11 @@ def build_parser() -> argparse.ArgumentParser:
     se.add_argument("--port", type=int, default=11500)
     se.add_argument("--ctx", type=int, help="Kontext in Tokens (Standard: 32768)")
     se.set_defaults(fn=cmd_serve)
+
+    pl = sub.add_parser("plugins", help="Zusätze ein- und ausschalten, zum Beispiel ein Modell auf einem anderen PC")
+    pl.add_argument("do", nargs="?", choices=["list", "on", "off", "forget"], default="list")
+    pl.add_argument("name", nargs="?", default="remote-model")
+    pl.set_defaults(fn=cmd_plugins)
 
     sub.add_parser("export", help="Lauf als .benchpack teilen (M3)").set_defaults(fn=cmd_later("export", "3"))
     sub.add_parser("merge", help="Ergebnisse zusammenführen (M3)").set_defaults(fn=cmd_later("merge", "3"))

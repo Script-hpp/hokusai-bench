@@ -74,6 +74,9 @@ def run(cfg: dict, model: str | None, port: int, ctx: int | None, out: Callable[
         if not name:
             out("Kein Modell passt in den freien Speicher.")
             return 1
+        if s.info(name).get("plugin"):
+            out("Dieses Modell läuft auf einem anderen PC. Starte bench serve dort.")
+            return 1
         out(f"Lade {name} …")
         s.load(name)
         out(f"\n{name} ist bereit.\n\n  Adresse    http://127.0.0.1:{port}/v1\n  Schlüssel  {s.key}\n  Modell     {name}\n\nNur dieser PC erreicht die Adresse. Ende mit Strg+C.")

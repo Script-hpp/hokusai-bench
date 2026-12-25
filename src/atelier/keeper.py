@@ -60,7 +60,7 @@ class Keeper:
     def look(self, now: float) -> None:
         from atelier.detect import system
         free = system.mem_available_mb()
-        if free is None or not (self.owner.model or self.owner.loading):
+        if free is None or not (self.owner.model or self.owner.loading) or getattr(self.owner, "away", False):  # a model on another PC needs no memory here
             self.low = None
             return
         if abs(free - self.shown) > 200:

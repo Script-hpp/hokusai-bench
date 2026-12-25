@@ -79,8 +79,8 @@ window.volta = (() => {
   const CHOICE = "volta-model"; // what the user chose: it stays for every chat, also after a restart
   const setModels = () => { const names = (info?.models ?? []).map(m => window.modelName(m.name).name); view?.setModels((info?.models ?? []).map(m => {
     const { name, build } = window.modelName(m.name), gb = Math.max(1, Math.round(m.need_mb / 1024));
-    return { value: m.name, name, short: build && names.filter(n => n === name).length > 1 ? `${name} · ${build}` : name, logo: m.name, off: !m.fits, thinks: m.thinks, sees: m.sees,
-      note: [build, m.fits ? `${gb} GB` : `${build ? "needs" : "Needs"} ${Math.ceil(m.need_mb / 1024)} GB free`, m.sees ? "sees pictures" : "", m.fits && m.tight ? "memory gets tight" : ""].filter(Boolean).join(" · "),
+    return { value: m.name, name, short: m.away ? `${name} · other PC` : build && names.filter(n => n === name).length > 1 ? `${name} · ${build}` : name, logo: m.name, off: !m.fits, thinks: m.thinks, sees: m.sees,
+      note: m.away ? [build, "runs on another PC"].filter(Boolean).join(" · ") : [build, m.fits ? `${gb} GB` : `${build ? "needs" : "Needs"} ${Math.ceil(m.need_mb / 1024)} GB free`, m.sees ? "sees pictures" : "", m.fits && m.tight ? "memory gets tight" : ""].filter(Boolean).join(" · "),
       darwin: m.name === info.darwin,
       tag: m.name === info.darwin ? `Darwin's choice${m.name === loaded ? ", loaded" : ""}` : m.name === loaded ? "Loaded" : m.name === info.best ? "Best fit" : "" };
   }), info?.best);
@@ -91,6 +91,7 @@ window.volta = (() => {
   // -- events ---------------------------------------------------------------------------------
   const on = {
     hello(e) { info = e; loaded = e.loaded; free = e.free_mb; stat(); if (e.now) now = e.now; if (view) setModels(); else if (entered) choose(); sidebar(); },
+    plugins(e) { view?.on(e); if (e.does && !working) send({ op: "hello" }); }, // its models come or go
     folder(e) { dirs = e; if (!view) choose(); },
     status(e) {
       if (e.phase === "load") { if (!e.again) next = { model: e.model, at: Date.now() }; e = { ...e, last: +localStorage.getItem("load " + e.model) || 0 }; }

@@ -454,7 +454,30 @@ window.voltaView = (root, { send, project = "", models = [], hints = [], actions
         make("div", { className: "vo-conn" }, make("p", { textContent: h.command }), make("div", { className: "vo-connb" }, gone))), flip);
     }));
   };
-  toolsBody.append(make("div", { className: "vo-connh" }, make("div", {}, make("h3", { textContent: "Tools of other programs" }), make("p", { textContent: "Over MCP, for example your notes, a database, or Blender." })), addB), connForm, connSay, conns, offers, skillH, skillList, hookH, hookForm, hookSay, hooks, make("h3", { textContent: "Built in" }), toolsList);
+  // Plugins: parts of Hokusai that only some people need. The fields come from the plugin itself.
+  const plugs = make("ul", { className: "vo-conns" }), plugSay = make("p", { className: "vo-connsay", hidden: true });
+  plugSay.setAttribute("role", "status");
+  const plugin = (does, name, settings) => {
+    plugSay.hidden = false; plugSay.className = "vo-connsay" + (busy ? " bad" : "");
+    plugSay.textContent = busy ? "Volta is working. Change this when it is done." : does === "on" ? "Connecting" : "One moment";
+    if (busy) return;
+    plugs.querySelectorAll("button").forEach(b => { b.disabled = true; });
+    send({ op: "plugin", do: does, name, settings });
+  };
+  const showPlugs = e => {
+    if (e.problem) { plugSay.hidden = false; plugSay.className = "vo-connsay bad"; plugSay.textContent = e.problem; plugs.querySelectorAll("button").forEach(b => { b.disabled = false; }); return; } // what was typed stays
+    plugSay.hidden = e.does !== "on"; plugSay.className = "vo-connsay"; plugSay.textContent = "Connected. Choose the model in the list below the message.";
+    plugs.replaceChildren(...e.plugins.map(p => {
+      const inputs = p.fields.map(f => { const i = field("input", f.label, { type: f.secret ? "password" : "text", autocomplete: "off", value: f.value, placeholder: f.secret && f.set ? "Key is saved. Type to change it" : f.hint }); i.dataset.key = f.key; return i; });
+      const form = make("form", { className: "vo-connf", onsubmit: ev => { ev.preventDefault(); plugin("on", p.name, Object.fromEntries(inputs.map(i => [i.dataset.key, i.value]))); } },
+        ...inputs.flatMap((i, n) => [make("label", { textContent: p.fields[n].label }), i]), make("p", { textContent: p.rights }),
+        make("div", { className: "vo-connb" }, make("button", { type: "submit", className: "primary", textContent: p.on ? "Connect again" : "Connect" }),
+          ...(p.on ? [make("button", { type: "button", className: "ghost", textContent: "Switch off", onclick: () => plugin("off", p.name) })] : []),
+          ...(p.fields.some(f => f.set) ? [make("button", { type: "button", className: "ghost", textContent: "Forget", title: "Switch off and delete address and key", onclick: () => plugin("forget", p.name) })] : [])));
+      return make("li", { className: p.on ? "ok" : "off" }, make("details", { open: e.does === "on" }, make("summary", {}, make("i"), make("div", {}, make("b", { textContent: p.title }), make("small", { textContent: p.on ? p.models.map(m => window.modelName(m).name).join(", ") : p.about })), make("span", { textContent: p.on ? "On" : "Off" })), form));
+    }));
+  };
+  toolsBody.append(make("div", { className: "vo-connh" }, make("div", {}, make("h3", { textContent: "Tools of other programs" }), make("p", { textContent: "Over MCP, for example your notes, a database, or Blender." })), addB), connForm, connSay, conns, offers, skillH, skillList, hookH, hookForm, hookSay, hooks, make("div", { className: "vo-connh vo-hookh" }, make("div", {}, make("h3", { textContent: "Plugins" }), make("p", { textContent: "Extras for Hokusai. Off until you switch them on." }))), plugSay, plugs, make("h3", { textContent: "Built in" }), toolsList);
   const showTools = () => {
     if (toolsP.hidden) return;
     const open = new Set([...toolsList.querySelectorAll("details[open]")].map(d => d.dataset.name));
@@ -468,7 +491,7 @@ window.voltaView = (root, { send, project = "", models = [], hints = [], actions
           make("ol", {}, ...mine.slice(-30).reverse().map(u => make("li", { className: u.result }, make("code", { textContent: u.about || title }), make("span", { textContent: RESULT[u.result] }))))) : make("div", { className: "vo-tool" }, ...head));
       })));
   };
-  const openTools = () => { st.classList.remove("nomap"); if (!doc.hidden) waved.add(shownDoc); doc.hidden = git.hidden = true; toolsP.hidden = false; showTools(); send({ op: "mcp_list" }); send({ op: "hooks" }); };
+  const openTools = () => { st.classList.remove("nomap"); if (!doc.hidden) waved.add(shownDoc); doc.hidden = git.hidden = true; toolsP.hidden = false; showTools(); send({ op: "mcp_list" }); send({ op: "plugins" }); send({ op: "hooks" }); };
   const shown1 = () => !toolsP.hidden && run.hidden && !st.classList.contains("nomap") ? "tools" : st.classList.contains("nomap") ? "" : !run.hidden ? "run" : !git.hidden ? "git" : !doc.hidden ? "docs" : "map";
   function show1(what) {
     if (!run.hidden && what !== "map") { run.hidden = true; st.classList.remove("running"); if (!endB.hidden) send({ op: "end" }); }
@@ -809,6 +832,7 @@ window.voltaView = (root, { send, project = "", models = [], hints = [], actions
       if (e.does === "add" && !e.problem) { what.value = called.value = keys.value = ""; connForm.hidden = true; addB.hidden = false; }
     },
     hooks(e) { showHooks(e); },
+    plugins(e) { showPlugs(e); },
     pasted(e) { if (e.data) addPic(e.data); },
     ideas(e) { next = e.items; },
     task(e) { starters?.remove(); next = []; put(e.id, { kind: "ask", title: e.text }); add(e.part ? make("div", { className: "vo-leg" }, make("small", { textContent: `Part ${e.part[0]} of ${e.part[1]}` }), make("b", { textContent: e.text })) : make("div", { className: "vo-me" }, ...(e.pictures ?? []).filter(Boolean).map(p => make("img", { src: p, alt: "Picture you sent" })), e.text)); steps = words = null; setBusy(true); draw(); follows = true; follow(e.id); cardFor.clear(); waved.clear(); },
