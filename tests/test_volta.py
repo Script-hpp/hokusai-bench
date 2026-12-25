@@ -2,6 +2,8 @@
 
 import json
 
+import sys
+
 import pytest
 
 from atelier.client import Completion
@@ -79,7 +81,7 @@ def test_calls_without_marker():
     assert not loose_calls('{"name": "read_file", "arguments": {"path": "a"}} is how a call looks.') and not loose_calls('{"name": "rm", "arguments": {}}')
 
 
-@pytest.mark.skipif(not T.boxed(), reason="needs bubblewrap")
+@pytest.mark.skipif(sys.platform == "win32" or not T.boxed(), reason="needs bubblewrap")
 def test_box(project, tmp_path):
     (tmp_path / "outside").write_text("x")
     assert T.run(project, "touch /usr/x")[0] != 0

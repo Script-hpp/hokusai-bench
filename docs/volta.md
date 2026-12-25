@@ -56,7 +56,7 @@ Zuerst steht in einfachen Worten, wozu die Karte da ist und wie man sie liest. D
 
 ## Starten (`start.py`)
 
-- „Run“ startet das Programm des Projekts mit Ausgabe und Eingabezeile in der App. Unter Linux läuft es in derselben Sandbox wie Voltas Befehle: ohne Netz, Schreiben nur im Projekt. Programme mit eigenem Fenster (tkinter, pygame und ähnliche) bekommen zusätzlich Zugang zum Bildschirm. Ohne Sandbox (Windows, macOS) laufen sie mit den Rechten des Nutzers.
+- „Run“ startet das Programm des Projekts mit Ausgabe und Eingabezeile in der App. Unter Linux läuft es in derselben Sandbox wie Voltas Befehle: ohne Netz, Schreiben nur im Projekt. Programme mit eigenem Fenster (tkinter, pygame und ähnliche) bekommen zusätzlich Zugang zum Bildschirm. Windows hat eine eigene Sandbox: [windows-sandbox.md](windows-sandbox.md). Ohne Sandbox (macOS) laufen sie mit den Rechten des Nutzers.
 - Webseiten öffnen im Browser des Nutzers, nicht im App-Fenster: Code eines Modells soll nicht in die Nähe der App-Befehle kommen. Der kleine Server lauscht nur auf 127.0.0.1 und verlangt einen zufälligen Schlüssel.
 - „Let Volta fix it“ schickt nach einem Fehler das Ende der Ausgabe als Auftrag.
 - Programme mit eigenem Webserver (Flask, FastAPI und ähnliche) startet Volta noch nicht.
@@ -169,7 +169,7 @@ Ein echter Lauf an `experiments/lens/demo/kasse_kaputt`: richtige Zeile gefunden
 
 ## Offen
 
-Anmeldung bei MCP-Servern über den Browser (OAuth), `bench serve` als Knopf in der App, Test auf Windows, Sandbox für Windows und macOS.
+Anmeldung bei MCP-Servern über den Browser (OAuth), `bench serve` als Knopf in der App, Test auf Windows, Sandbox für macOS.
 
 ## Terminal-App, Bilder von Werkzeugen, Kontext (1.1)
 
@@ -203,7 +203,7 @@ Anmeldung bei MCP-Servern über den Browser (OAuth), `bench serve` als Knopf in 
 `danger.py`. Dateien ändert Volta direkt, Befehle prüft es vorher mit festen Regeln. Harmloses läuft sofort, sonst fragt Volta und nennt den Grund. Gefragt wird bei Löschen (außer Build-Ordnern), Überschreiben mit `>`, Git-Befehlen, die Arbeit verwerfen können, `push` und `publish`, Administratorrechten, Systembefehlen, Schlüsseldateien, eingebettetem Code, den man nicht lesen kann, und immer bei Internet. Skripte des Projekts (`.sh`, `.py`, `.js`) liest die Prüfung mit.
 
 - Regeln statt Modell: keine Wartezeit, und eine Webseite kann sie nicht überreden.
-- Die Prüfung ist ein Filter und keine Mauer. Unter Linux ist die Sandbox die Mauer. Unter Windows und macOS gibt es keine, dort laufen nur bekannte Programme von selbst (lesen, bauen, testen). Bauen und Testen führt Code des Projekts aus, auch solchen, den Volta gerade geschrieben hat.
+- Die Prüfung ist ein Filter und keine Mauer. Unter Linux und Windows ist die Sandbox die Mauer. Unter macOS gibt es keine, dort laufen nur bekannte Programme von selbst (lesen, bauen, testen). Bauen und Testen führt Code des Projekts aus, auch solchen, den Volta gerade geschrieben hat.
 - Ein früheres „immer“ gilt im Modus Auto nicht für Gefährliches.
 
 ## 1.3: Pläne für lange Aufträge

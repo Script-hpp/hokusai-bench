@@ -14,7 +14,7 @@ from atelier.volta.start import starts
 from tests.test_volta import agent, call, project, turn  # noqa: F401
 
 pytestmark = pytest.mark.skipif(not shutil.which("git"), reason="needs git")
-boxed = pytest.mark.skipif(not T.boxed(), reason="needs bubblewrap")
+boxed = pytest.mark.skipif(sys.platform == "win32" or not T.boxed(), reason="needs bubblewrap")
 
 
 @pytest.fixture
@@ -98,7 +98,7 @@ def test_own_home_stays_and_network_is_asked_every_time(project, tmp_path):  # n
 
 def test_newest_line_while_running(project):  # noqa: F811
     said, words = [], ["echo one", "echo two", "echo three"]
-    code, out = T.run(project, " && ping -n 3 127.0.0.1 >nul && ".join(words) if sys.platform == "win32" else "; sleep 1.3; ".join(words), heard=said.append)
+    code, out = T.run(project, ' && python -c "import time; time.sleep(1.3)" && '.join(words) if sys.platform == "win32" else "; sleep 1.3; ".join(words), heard=said.append)
     assert code == 0 and out.split() == ["one", "two", "three"]
     assert said and "one" in said[0]
 

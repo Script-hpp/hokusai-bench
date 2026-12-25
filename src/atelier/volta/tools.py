@@ -21,13 +21,15 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+from atelier import winbox
+
 SKIP = {".git", ".lens", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", "dist", "build", "target", ".idea"}
 MAX_FILE = 2_000_000
 LINES = 250
 TIMEOUT = 120
 LONGEST = 20  # minutes, for one command
 KNOWN = ("python3", "uv", "node", "npm", "cargo", "go", "java", "gcc", "cmake", "make", "git")
-OFFLINE = re.compile(r"could not resolve host|name resolution|network is unreachable|ENOTFOUND|EAI_AGAIN|failed to (download|fetch)|dns error|no such host|spurious network error", re.I)
+OFFLINE = re.compile(r"could not resolve host|name resolution|network is unreachable|ENOTFOUND|EAI_AGAIN|failed to (download|fetch)|dns error|no such host|spurious network error|getaddrinfo failed|WinError 10013", re.I)
 # Tool chains in the home folder. The rest of it (keys, mail, browser) stays invisible to commands.
 CHAINS = (".local/bin", ".local/share/uv", ".cargo/bin", ".rustup", ".nvm", ".pyenv", ".bun/bin", ".deno/bin", "go/bin", ".elan")
 BINS = (".local/bin", ".cargo/bin", ".elan/bin", ".bun/bin", ".deno/bin", "go/bin")
@@ -364,8 +366,10 @@ _boxed: bool | None = None
 
 
 def boxed() -> bool:
-    """Can commands be locked in: no network, only the project folder writable? Linux with bubblewrap."""
+    """Can commands be locked in: no network, only the project folder writable? Linux with bubblewrap, Windows with a container of its own."""
     global _boxed
+    if _boxed is None and sys.platform == "win32":
+        _boxed = winbox.available()
     if _boxed is None:
         try:
             _boxed = sys.platform.startswith("linux") and bool(shutil.which("bwrap")) and subprocess.run(
@@ -473,6 +477,16 @@ def box(root: Path, command: str, window: bool = False, home_dir: Path | None = 
                   "--setenv", "LANG", "C.UTF-8", "--setenv", "PYTHONDONTWRITEBYTECODE", "1", *more, "--chdir", str(root), *shell(command)]
 
 
+def win_box(root: Path, line: str, stdin: int, stdout: int, home_dir: Path | None, net: bool = False, extra: dict[str, str] | None = None) -> winbox.Boxed:
+    """The same promise as box() on Windows. If the folder cannot be locked in, nothing runs."""
+    from atelier.config import data_dir
+    tools = data_dir() / "volta" / "sandbox"
+    try:
+        return winbox.start(line, root, home_dir or tools / "home", tools / "tools", search_path(), repos(root), stdin, stdout, net, extra)
+    except (OSError, UnicodeError) as exc:
+        raise ToolError(f"not run, because the sandbox could not start: {exc}") from None
+
+
 def _end_of(path: Path, size: int) -> str:
     """The last output so far. Opened anew, because the running command writes at the position of the other handle."""
     try:
@@ -490,8 +504,13 @@ def run(root: Path, command: str, stopped: Callable[[], bool] = lambda: False, t
     how: dict[str, Any] = {"start_new_session": True} if sys.platform != "win32" else {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | 0x0800_0000}  # no console window
     # ignore_cleanup_errors: on Windows a program that still runs keeps the file open
     with tempfile.TemporaryDirectory(prefix="volta-", ignore_cleanup_errors=True) as tmp, (heard_from := Path(tmp, "out")).open("w+b") as out:
-        args: Any = box(root, command, home_dir=home_dir, net=net) if boxed() else command if sys.platform == "win32" else shell(command)
-        p = subprocess.Popen(args, shell=sys.platform == "win32", cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, **how)
+        p: Any
+        if boxed() and sys.platform == "win32":
+            with open(os.devnull, "rb") as nothing:
+                p = win_box(root, winbox.shell(command), nothing.fileno(), out.fileno(), home_dir, net)
+        else:
+            args: Any = box(root, command, home_dir=home_dir, net=net) if boxed() else command if sys.platform == "win32" else shell(command)
+            p = subprocess.Popen(args, shell=sys.platform == "win32", cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, **how)
         t0, why, told, size = time.monotonic(), "", time.monotonic(), 0
         while p.poll() is None:
             if stopped():
@@ -504,7 +523,9 @@ def run(root: Path, command: str, stopped: Callable[[], bool] = lambda: False, t
                 told, size = time.monotonic(), now
                 heard(_end_of(heard_from, now))
             if why:
-                if sys.platform == "win32":
+                if isinstance(p, winbox.Boxed):
+                    p.kill()
+                elif sys.platform == "win32":
                     subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
                 else:
                     os.killpg(p.pid, signal.SIGKILL)
