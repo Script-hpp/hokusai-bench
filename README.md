@@ -1,9 +1,10 @@
 <p align="center">
-  <img src="docs/images/hero.webp" width="100%" alt="Hokusai. Volta works on a real order: on the left every tool call appears in the talk, on the right a map grows with one card for each step. A wave breaks below the window.">
+  <b>Hokusai: find the best local LLM for your PC, and work with it right away.</b>
 </p>
 
 <p align="center">
-  <b>A coding agent, a 3D studio and a benchmark for AI models that run on your own PC.</b>
+  <img src="docs/images/same-task.webp" width="100%" alt="The same three tasks by four local models. Qwen3 4B leaves out the walls of the house (49 of 100 points) and its snowman floats in pieces (13). Qwen3.5 9B, gpt-oss 20B and Qwen3.6 35B A3B solve both with 93 to 100 points. All four draw a fire monster, with 87 to 98 points.">
+  <br><sub>Same task, four local models, all on one laptop. One attempt each, points from the automatic check. For the monster the models put together and colour ready-made parts.</sub>
 </p>
 
 <p align="center">
@@ -24,7 +25,15 @@
 
 ---
 
-Hokusai runs AI models on your own PC, without an account and without a cloud.
+Hokusai is a free, open-source desktop app for Windows, macOS and Linux. It runs AI models (GGUF files, with llama.cpp) on your own PC, without an account and without a cloud.
+
+- **Find:** [Darwin](#darwin) races models on your PC and picks the version and settings that suit it.
+- **Compare:** [Kepler](#kepler) gives every model the same tasks: speed, logic, code, tool use, SVG icons, pixel art and 3D scenes.
+- **Use:** [Volta](#volta) is a coding agent for your own folders, and [Euler](#euler) builds 3D objects in Blender from one sentence.
+
+<p align="center">
+  <img src="docs/images/hero.webp" width="100%" alt="Hokusai. Volta works on a real order: on the left every tool call appears in the talk, on the right a map grows with one card for each step. A wave breaks below the window.">
+</p>
 
 ## Volta
 
@@ -60,7 +69,7 @@ Builds 3D objects for games from one sentence, and changes them with the next on
 
 ![The Vernissage: pictures that local models drew, framed on a gallery wall with the name of the model below each](docs/images/vernissage.webp)
 
-Tests models and your PC: speed, logic, code, tool use, drawing, 3D. Code does the grading, and the pictures hang in a gallery.
+Tests models and your PC: speed, logic, code, tool use, drawing, 3D. Code does the grading, and the pictures hang in a gallery. The 3D scenes are made of simple shapes, so the benchmark does not need Blender.
 
 ## Install
 
@@ -93,6 +102,14 @@ The installer also brings the command `hokusai` for the terminal. On Windows and
 uv tool install git+https://github.com/Script-hpp/hokusai-bench
 hokusai
 ```
+
+## Questions
+
+**Which local LLM is best for my PC?** That depends on your memory, your graphics card and what you want to do. Darwin measures which model runs well on your PC, and Kepler shows what each one can do.
+
+**Do I need a graphics card?** No. Models also run on the processor or on built-in graphics, only slower. Hokusai shows which models fit your memory before you download them.
+
+**Is this a general leaderboard?** No. The results come from your own PC, and small gaps between two models can be chance. Hokusai says so when two models are level.
 
 ## Privacy
 
