@@ -46,6 +46,7 @@ THINK = {"off": 0, "short": 1000, "long": 2500, "max": 6000}  # tokens per turn;
 ENOUGH = "\n\nThat is enough thinking. I act now.\n"
 RULES = ("AGENTS.md", "CLAUDE.md")
 SYSTEM = """You are Volta, a coding agent. You work in the user's project folder with your tools.
+- First decide whether the order needs a file at all. A question, an explanation, a translation or a formula as LaTeX does not: write the result in your answer, without any tool and without a new file. The user copies it from there.
 - Look before you change: find the place with search or outline, read it, then edit. Never guess what a file contains.
 - When you already know several things you need, call all those tools at once in one answer. That saves much time. Use search and read_file for that, not grep or sed with run.
 - If a wrong text or number stands in a file that the program writes, repair the program, not that file.

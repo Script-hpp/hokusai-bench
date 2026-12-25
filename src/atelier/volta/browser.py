@@ -243,7 +243,7 @@ def report(d: dict[str, Any]) -> tuple[bool, str, str]:
     """Is the page all right, one line for the user, and the text for the model."""
     said = [(str(k), str(t)) for k, t in d.get("said") or []]
     failed = [(str(s), str(w)) for s, w in d.get("did") or [] if w]
-    bad = [f"{t} could not be loaded" + (" (pages have no internet here, keep such files in the project)" if t.startswith(("http:", "https:", "//")) else "") if k == "missing" else t for k, t in said if k in ("error", "missing")]
+    bad = [f"{t} could not be loaded" + (" (only this check browser is offline. The link can still work in the browser of the user, so do not say that there is no internet. To check the page here, download the file into the project)" if t.startswith(("http:", "https:", "//")) else "") if k == "missing" else t for k, t in said if k in ("error", "missing")]
     lines = [f"title: {d.get('title') or '(none)'}"]
     if bad:
         lines += ["errors:", *(f"- {b}" for b in bad)]

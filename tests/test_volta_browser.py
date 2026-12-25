@@ -56,6 +56,7 @@ def test_a_game_is_opened_played_and_seen(tmp_path):
     assert not asked, "the page reached another program on this PC"
     assert "Score 2" in text and "Hello Ada" in text and "- log: started" in text
     assert "https://example.com/three.js could not be loaded" in text and "index.html:11)" in text
+    assert "only this check browser is offline" in text  # a model once told the user that there was no internet
     assert not ok and short.startswith("2 errors") and "- click Nowhere: nothing on the page is called Nowhere" in text
     im = Image.open(io.BytesIO(shot)).convert("RGB")
     assert im.width >= 1000 and (255, 0, 0) in {c for _, c in im.getcolors(1 << 24)}
