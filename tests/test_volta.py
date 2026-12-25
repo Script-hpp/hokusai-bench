@@ -305,3 +305,26 @@ def test_read_file_part_and_bad_range(project):
     assert T.read_file(project, "one.txt")[1] == "All 1 line"
     with pytest.raises(T.ToolError, match="before first"):
         T.read_file(project, "money.py", first=2, last=1)
+
+
+def test_a_downloaded_model_appears_without_a_restart(tmp_path, monkeypatch):
+    from atelier.detect import gguf
+    from atelier.volta.studio import Volta
+    v = Volta.__new__(Volta)
+    v._models = v._files = None
+    v.cfg = {"paths": {"model_dirs": [str(tmp_path)]}}
+    reads = []
+    monkeypatch.setattr("atelier.detect.model_dirs", lambda cfg: [tmp_path])
+    monkeypatch.setattr(gguf, "ollama_dirs", lambda extra: [])
+    monkeypatch.setattr(gguf, "find_models", lambda dirs, *a, **k: (reads.append(1), ([{"name": f.stem} for f in sorted(tmp_path.glob("*.gguf"))], []))[1])
+    (tmp_path / "a.gguf").write_bytes(b"1")
+    for _ in range(2):
+        v.look_again()
+        assert [m["name"] for m in v.models()] == ["a"]
+    assert len(reads) == 1   # nothing new: the files are not read again
+    (tmp_path / "b.gguf.part").write_bytes(b"1")
+    v.look_again()
+    assert len(v.models()) == 1 and len(reads) == 1
+    (tmp_path / "b.gguf").write_bytes(b"1")
+    v.look_again()
+    assert [m["name"] for m in v.models()] == ["a", "b"]

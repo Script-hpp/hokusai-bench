@@ -150,7 +150,9 @@ window.volta = (() => {
     },
     get working() { return working; },
     holds: () => !!loaded,
-    prefer(name) { wanted = name; if (info) { info.darwin = name; setModels(); } },
+    /** mine: the user picked it, so it is not marked as Darwin's choice. */
+    prefer(name, mine) { wanted = name; if (mine) localStorage.setItem(CHOICE, name); if (info) { if (!mine) info.darwin = name; setModels(); } },
+    refresh() { if (running && !working) send({ op: "hello" }); }, // a model came to this PC
     unload() { if (working) return fail("Volta is still working. Stop it first, then unload."); if (running && loaded && !leaving) { leaving = true; unloadB.hidden = true; view?.leave(window.modelName(loaded).name); send({ op: "unload" }); } },
     /** Give the memory back. False while Volta works. */
     async release() {

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import queue
 import re
 import shutil
@@ -150,6 +151,7 @@ class Studio:
         self.problems: list[str] = []
         self.rig: dict | None = None  # joints and motions of the object shown now
         self._models: list[dict] | None = None
+        self._files: set | None = None  # the model files the list was made from
 
     # -- what is there ----------------------------------------------------------------------
     def models(self) -> list[dict]:
@@ -159,6 +161,22 @@ class Studio:
             found, _ = gguf.find_models(model_dirs(self.cfg), gguf.ollama_dirs(extra), ollama_cli=False)
             self._models = [m if isinstance(m, dict) else m.to_dict() for m in found]
         return self._models
+
+    def look_again(self) -> None:
+        """Forget the list when model files came or went, for example after a download in the app. Reading
+        every file takes seconds, looking at names and sizes does not."""
+        from atelier.detect import gguf, model_dirs
+        now = set()
+        for base in [*model_dirs(self.cfg), *(d / "manifests" for d in gguf.ollama_dirs(self.cfg["paths"].get("ollama_dirs") or []))]:
+            for folder, _, names in os.walk(base, followlinks=True):  # skips what may not be read
+                for f in (Path(folder, n) for n in names if n.endswith(".gguf") or "manifests" in Path(folder).parts):
+                    try:
+                        now.add((str(f), f.stat().st_size))
+                    except OSError:  # gone in between
+                        continue
+        if self._files is not None and now != self._files:
+            self._models = None
+        self._files = now
 
     def need_mb(self, m: dict, ctx: int) -> float:
         """What the model needs with this context, without the reserve for the desktop."""
@@ -551,6 +569,7 @@ class Studio:
         if op in ("make", "level") and cmd.get("level") in P.SEGMENTS:
             self.level = cmd["level"]
         if op == "hello":
+            self.look_again()
             self.hello()
         elif op == "make":
             self.make(text, str(cmd.get("model")), str(cmd.get("start") or "auto"))

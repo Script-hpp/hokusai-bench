@@ -551,7 +551,7 @@ function pull(key, label, args, onDone, queue) {
     rerenderModels();
   }, ({ code, cancelled }, j) => {
     if (cancelled) toast(`${label}: stopped. Downloading again resumes where it stopped.`);
-    else if (code === 0) { if (key !== "first") toast(`${label}: downloaded, the file is complete.`); loadProfile(); }
+    else if (code === 0) { if (key !== "first") toast(`${label} is on this PC now. You can choose it in Volta.`); loadProfile().then(rerenderModels); window.volta?.refresh(); }
     else toast(`${label}: ${j?.error || "download failed."}`, true);
     loadReference();
     rerenderModels();
@@ -752,6 +752,12 @@ $("#hf-form").addEventListener("submit", e => {
 const sourceText = (repo, t) => !t ? "Unknown publisher, or a changed model" : t.level === "official" ? `Published by ${t.maker}` : `Model by ${t.maker}, converted by ${repo.split("/")[0]}`;
 const sourceBadge = (repo, t) => (t ? badge("ref", "✓ Verified", sourceText(repo, t)) : "");
 
+/** The model on this PC that came from this repo (folder name: hub.folder_name), in this version or in any. */
+function onThisPC(repo, quant) {
+  const base = simName(repo).toLowerCase();
+  return (state.profile?.models || []).find(m => quant ? m.name === `${base}-${quant.toLowerCase()}` : m.quant && m.name === `${base}-${m.quant.toLowerCase()}`);
+}
+
 function renderHFResults() {
   const box = $("#hf-results");
   if (!state.hfLoaded) return;
@@ -768,7 +774,7 @@ function renderHFResults() {
         title="${locked ? "Needs a Hugging Face token and an accepted license" : "Picks the best version that fits your PC"}">Download</button>`;
     const [owner, name] = r.repo.split("/");
     return `<div class="item${sel}">
-      <div><div class="name">${esc(name.replace(/[-_.]?gguf$/i, ""))} <span class="owner">by ${esc(owner)}</span> ${sourceBadge(r.repo, r.trust)}</div>
+      <div><div class="name">${esc(name.replace(/[-_.]?gguf$/i, ""))} <span class="owner">by ${esc(owner)}</span> ${sourceBadge(r.repo, r.trust)}${onThisPC(r.repo) ? " " + badge("ok", "On this PC") : ""}</div>
       <div class="meta" title="${esc(r.license || "license unknown")}">${new Intl.NumberFormat("en", { notation: "compact" }).format(r.downloads)} downloads${r.pipeline === "image-text-to-text" ? " · sees images" : ""}${r.gated ? " · login needed" : ""}</div></div>
       <div class="row-act">${act}</div></div>`;
   }).join("");
@@ -821,7 +827,8 @@ const SIM_FORMAT = { NVFP4: "4-bit format from NVIDIA, also runs on other graphi
 function simulation(info) {
   const all = info.versions, best = info.best, g = mb => (mb / 1024).toFixed(0), locked = state.hfResults.find(r => r.repo === info.repo)?.gated && !state.token?.set;
   const short = v => v.quant.replace(/^UD-/, "");
-  const get = (v, cls) => { const key = info.repo + "|" + v.name, job = state.jobs[pullJob(key)];
+  const get = (v, cls) => { const key = info.repo + "|" + v.name, job = state.jobs[pullJob(key)], have = onThisPC(info.repo, v.quant);
+    if (have && !job) return `<button class="${cls}" data-use="${esc(have.name)}" title="It is already on this PC">Use in Volta</button>`;
     return job ? progressCell(job) + cancelBtn(pullJob(key)) : `<button class="${cls}" data-file="${esc(v.name)}" ${locked ? `disabled title="Needs a Hugging Face token and an accepted license"` : ""}>Download${cls === "primary" ? ` ${esc(short(v))} · ${gb(v.size)}` : ""}</button>`; };
   const v = best ?? [...all].sort((a, b) => a.need_mb - b.need_mb)[0], share = Math.min(1, v.need_mb / (info.total_mb || v.need_mb));
   const [lo, hi] = v.tps_source === "measured" ? [v.tps, v.tps] : [v.tps * .75, v.tps * 1.25].map(Math.round);
@@ -870,6 +877,8 @@ function renderFiles() {
 
 $("#hf-files").addEventListener("toggle", e => { if (state.hfRepo?.sim) state.hfRepo.open = e.target.open; }, true); // stays open while a download redraws the panel
 $("#hf-files").addEventListener("click", e => {
+  const use = e.target.closest("[data-use]");
+  if (use) { window.volta.prefer(use.dataset.use, true); return show("volta"); }
   const b = e.target.closest("[data-file]");
   if (!b) return;
   const info = state.hfRepo, file = b.dataset.file;

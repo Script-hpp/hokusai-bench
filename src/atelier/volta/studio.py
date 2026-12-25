@@ -317,6 +317,7 @@ class Volta(Studio):
     def do(self, cmd: dict[str, Any]) -> None:
         op = cmd.get("op")
         if op == "hello":
+            self.look_again()
             models = self.usable()
             from atelier import darwin
             from atelier.detect import system
