@@ -25,4 +25,4 @@ Befehle und Programme laufen in einem AppContainer. Das ist eine Windows-Funktio
 - `ping` geht nicht, auch nicht als Pause.
 - Pakete, die der Nutzer mit `pip install --user` installiert hat, sieht ein Befehl nicht.
 - Das Feld `server` von `run` geht unter Windows weiterhin nicht.
-- Rust und C bauen und laufen in der Sandbox (Visual Studio 18, cargo 1.95). Nicht geprüft: Go, die fertige App (PyInstaller), Python von python.org, sehr große Projektordner, Windows 11 25H2.
+- Rust und C bauen und laufen in der Sandbox (Visual Studio 18, cargo 1.95). Der Kern aus dem Installer (PyInstaller) ist entpackt geprüft. Nicht geprüft: das App-Fenster, die Installation, Go, Python von python.org, sehr große Projektordner, Windows 11 25H2.
