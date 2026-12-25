@@ -87,7 +87,7 @@ Dauert ein Auftrag länger als eine Minute, schlägt Volta über dem Textfeld ei
 
 ## Ein Modell für andere Programme: `bench serve`
 
-`bench serve [Modell] --port 11500` stellt ein Modell unter `http://127.0.0.1:11500/v1` bereit, passend für Programme, die OpenAI-Adressen kennen. Es gelten die von Darwin gemessenen Einstellungen. Der Schlüssel ist zufällig, bleibt zwischen Starts gleich und liegt nur für den Nutzer lesbar im Datenordner. Läuft schon ein llama-server, startet der Befehl nicht.
+`bench serve [Modell] --port 11500` stellt ein Modell unter `http://127.0.0.1:11500/v1` bereit, passend für Programme, die OpenAI-Adressen kennen. Es gelten die von Darwin gemessenen Einstellungen. Der Schlüssel ist zufällig, bleibt zwischen Starts gleich und liegt nur für den Nutzer lesbar im Datenordner. Läuft schon ein llama-server, startet der Befehl nicht. Volta auf einem anderen PC kann dieses Modell nutzen: [plugins.md](plugins.md).
 
 ## Werkzeuge anderer Programme: MCP (`mcp.py`)
 

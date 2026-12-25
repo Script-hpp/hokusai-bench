@@ -24,6 +24,7 @@ window.makerLogo = model => {
 };
 /** "qwen4-35b-a3b-ud-iq2_s" as {name: "Qwen4 35B A3B", build: "IQ2_S"}. */
 window.modelName = model => {
+  model = model.replace(/@[\w-]+$/, ""); // of a plugin, for example on another PC
   model = model.replace(/^gptoss(?=$|-)/i, "gpt-oss-20b"); // the old folder name
   const build = model.match(/[-_](?:ud[-_])?(i?q\d\w*|bf16|f16)$/i);
   const words = (build ? model.slice(0, build.index) : model).split("-").filter(Boolean);

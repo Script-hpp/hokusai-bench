@@ -4,7 +4,7 @@
 "use strict";
 /** A button that opens a small list above or below it. The system's own drop-downs look foreign and cut the text off.
     items: [{value, name, short: text on the button, note, off, logo: name of a model, tag: a word on the right, darwin: chosen by Darwin}] */
-window.voltaMenu = (label, items, { below = false, change, short } = {}) => {
+window.voltaMenu = (label, items, { below = false, change, short, more } = {}) => {
   const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   let value = items[0]?.value ?? "";
   const face = make("button", { type: "button", className: "eu-pickb", title: label }), list = make("div", { className: "vo-menu" + (below ? " below" : ""), hidden: true });
@@ -25,6 +25,7 @@ window.voltaMenu = (label, items, { below = false, change, short } = {}) => {
       b.setAttribute("aria-selected", i.value === value);
       return b;
     }));
+    if (more) list.append(make("button", { type: "button", className: "vo-item vo-more", textContent: more[0], onclick: () => { open(false); more[1](); } }));
   };
   face.addEventListener("click", () => open(list.hidden));
   el.addEventListener("keydown", e => {
@@ -82,7 +83,7 @@ window.voltaView = (root, { send, project = "", models = [], hints = [], actions
   log.setAttribute("role", "log");
   const text = make("textarea", { rows: 1, maxLength: 4000, placeholder: ask });
   text.setAttribute("aria-label", "Message to Volta");
-  const model = window.voltaMenu("Model", models.map(m => ({ value: m, name: m, thinks: "switch" })), { change: name => { commands.model?.(name); thinkable(); } });
+  const model = window.voltaMenu("Model", models.map(m => ({ value: m, name: m, thinks: "switch" })), { change: name => { commands.model?.(name); thinkable(); }, more: window.plugins && ["Use a model on another PC", () => window.show?.("plugins")] });
   // How many tokens the model can keep in mind. The sizes that fit come from Volta, with the memory of this moment.
   const room = window.voltaMenu("Context: how much the model can keep in mind", [{ value: 32768, name: "32k" }], { change: size => commands.context?.(size) });
   const openRoom = () => room.el.querySelector("button").click();

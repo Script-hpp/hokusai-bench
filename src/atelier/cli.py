@@ -981,7 +981,82 @@ def cmd_serve(args, cfg) -> int:
     from atelier.euler import studio as base
 
     base.emit = lambda *a, **k: None  # no JSON lines in the terminal
+    if args.list:
+        return serve.offer(cfg)
+    if args.attached:
+        return serve.attached(cfg, args.model or "", args.port, args.ctx, args.attached)
     return serve.run(cfg, args.model, args.port, args.ctx, lambda t: console.print(t, markup=False, highlight=False, soft_wrap=True))
+
+
+def share_model(args, cfg) -> int:
+    import time
+
+    from atelier.euler import studio as base
+    from atelier.serve import Server, Share
+    from atelier.server import ServerError
+
+    base.emit = lambda *a, **k: None  # no JSON lines in the terminal
+    s, shared = Server(cfg, 0, once=True), None
+    try:
+        if not (model := args.model or s.best()):
+            console.print("Kein Modell passt in den freien Speicher.")
+            return 1
+        console.print(f"Lade {model} …", markup=False)
+        shared = Share(cfg, args.name, model, args.new_code)
+        console.print(f"\n{model} ist geteilt. Code für den anderen PC:\n", markup=False)
+        print(shared.code, flush=True)  # one line, also in a narrow window
+        console.print("\nWer den Code hat, kann das Modell nutzen. Ende mit Strg+C.", markup=False)
+        while shared.alive():
+            time.sleep(0.5)
+        console.print("Die Freigabe ist abgebrochen.")
+        return 1
+    except (base.Refused, ServerError) as exc:
+        console.print(str(exc), markup=False)
+        return 1
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        if shared:
+            shared.stop()
+        s.close()
+
+
+def cmd_plugins(args, cfg) -> int:
+    from atelier import plugins
+
+    try:
+        if args.do == "find":
+            for p in plugins.offered():
+                state = f"geladen ({p['here']})" if p["here"] else "" if p["works"] else "braucht ein anderes Hokusai"
+                console.print(f"{p['name']} {p['version']} {state}\n  {p['about']}\n  {p['rights']}", markup=False, highlight=False)
+        elif args.do in ("add", "remove") or args.do in ("on", "off", "share") and not args.name:
+            if not args.name:
+                console.print("Welches Plugin? Alle zeigt: bench plugins find", markup=False)
+                return 1
+            getattr(plugins, args.do)(args.name)
+            console.print(f"Geladen. Einschalten mit: bench plugins on {args.name}" if args.do == "add" else "Entfernt, mit allen Angaben.", markup=False)
+        elif args.do == "on":
+            from getpass import getpass
+            given = {}
+            for f in next((p["fields"] for p in plugins.shown() if p["name"] == args.name), []):
+                keep = " (leer: wie bisher)" if f["set"] else " (leer lassen geht)" if f["optional"] else ""
+                given[f["key"]] = getpass(f"{f['label']}{keep}: ") if f["secret"] else input(f"{f['label']}{keep}, {f['hint']}: ") or f["value"]
+            found = plugins.switch_on(args.name, given)
+            console.print(f"Eingeschaltet. Modelle: {', '.join(m['id'] for m in found) or 'keine'}", markup=False)
+        elif args.do == "share":
+            return share_model(args, cfg)
+        elif args.do == "off":
+            plugins.switch_off(args.name)
+            console.print("Ausgeschaltet.")
+        elif not plugins.shown():
+            console.print("Keine Plugins geladen. Alle zeigt: bench plugins find", markup=False)
+        else:
+            for p in plugins.shown():
+                console.print(f"{'●' if p['on'] else '○'} {p['name']}: {p['about']}\n  {p['rights']}", markup=False, highlight=False)
+        return 0
+    except (plugins.PluginError, EOFError) as exc:
+        console.print(str(exc) or "Abgebrochen.", markup=False)
+        return 1
 
 
 def cmd_later(name: str, milestone: str):
@@ -1162,7 +1237,16 @@ def build_parser() -> argparse.ArgumentParser:
     se.add_argument("model", nargs="?", help="Name des Modells (Standard: Darwins Wahl oder das beste, das passt)")
     se.add_argument("--port", type=int, default=11500)
     se.add_argument("--ctx", type=int, help="Kontext in Tokens (Standard: 32768)")
+    se.add_argument("--list", action="store_true", help="für Volta auf einem anderen PC: die Modelle als JSON")
+    se.add_argument("--attached", metavar="SPRACHE", choices=["de", "en"], help="für Volta auf einem anderen PC: endet mit der Verbindung")
     se.set_defaults(fn=cmd_serve)
+
+    pl = sub.add_parser("plugins", help="Zusätze laden und einschalten, zum Beispiel ein Modell auf einem anderen PC")
+    pl.add_argument("do", nargs="?", choices=["list", "find", "add", "on", "off", "share", "remove"], default="list")
+    pl.add_argument("name", nargs="?")
+    pl.add_argument("--model", help="bei share: welches Modell (Standard: das beste, das passt)")
+    pl.add_argument("--new-code", action="store_true", help="bei share: neuer Code, der alte gilt dann nicht mehr")
+    pl.set_defaults(fn=cmd_plugins)
 
     sub.add_parser("export", help="Lauf als .benchpack teilen (M3)").set_defaults(fn=cmd_later("export", "3"))
     sub.add_parser("merge", help="Ergebnisse zusammenführen (M3)").set_defaults(fn=cmd_later("merge", "3"))
@@ -1207,6 +1291,6 @@ def main(argv: list[str] | None = None) -> None:
     if args.cmd != "mcp":
         from atelier.power import stay_awake
         stay_awake()
-    if args.cmd not in ("mcp",) and getattr(args, "json", None) not in (True, "-") and args.cmd != "volta":
+    if args.cmd not in ("mcp",) and getattr(args, "json", None) not in (True, "-") and args.cmd != "volta" and not (args.cmd == "serve" and (args.list or args.attached)):
         banner()
     sys.exit(args.fn(args, cfg))

@@ -627,7 +627,7 @@ class App:
 
             def line(m: dict) -> tuple[str, str, Callable[[], None], bool]:
                 name, build = readable(m["name"])
-                size = f"{m['need_mb'] / 1024:>3.0f} GB" if m["fits"] else f"needs {m['need_mb'] / 1024:.0f} GB free"
+                size = "another PC" if m.get("away") else f"{m['need_mb'] / 1024:>3.0f} GB" if m["fits"] else f"needs {m['need_mb'] / 1024:.0f} GB free"
                 notes = ("in the memory" if m["name"] == self.volta.model else "", "Darwin's choice" if m["name"] == tuned else "recommended" if m["name"] == best else "",
                          "sees pictures" if m["sees"] else "", "memory gets tight" if m["fits"] and m.get("tight") else "")
                 return f"{name} {build}" if build and twins.count(name) > 1 else name, " · ".join(x for x in (size, *notes) if x), lambda: self.command("/model", m["name"]), not m["fits"]

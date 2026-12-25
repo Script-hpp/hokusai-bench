@@ -20,6 +20,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
+from atelier import plugins
+from atelier.client import ChatClient
 from atelier.euler.studio import SIZES, Refused, Studio, emit
 from atelier.hub import tr
 from atelier.euler.studio import Stopped
@@ -47,9 +49,91 @@ class Volta(Studio):
         self.root.mkdir(parents=True, exist_ok=True)
         self.say, self.agent, self.answers = say, None, queue.Queue()
         self.working, self.asked, self.wished = False, None, -1
+        self.link: Any = None  # to a model on another PC
+        self.shared: Any = None  # a model of this PC that another one uses (serve.Share)
         self.starter = Starter(say)
         self.hooks = Hooks(self.root / "hooks.json")
         self.others = Servers(self.root / "mcp.json", lambda t: self.say("notice", message=t))
+
+    # -- models on other PCs (atelier.plugins) ----------------------------------------------
+    def usable(self) -> list[dict]:
+        """The models of this PC, then those of plugins. They need no memory here."""
+        return super().usable() + [{"name": m["name"], "need_mb": m.get("need_mb", 0), "fits": m.get("fits", True), "tight": False, "rank": 99, "tested": False, "thinks": m["thinks"], "sees": False,
+                                    "rooms": [{"size": m["ctx"], "need_mb": 0, "fits": True}], "away": m["title"]} for m in plugins.models()]
+
+    def info(self, name: str) -> dict:
+        return next((m for m in [*self.models(), *plugins.models()] if m["name"] == name), {})
+
+    @property
+    def away(self) -> bool:
+        return isinstance(self.model, str) and self.link is not None
+
+    def load(self, name: str) -> None:
+        model = next((m for m in plugins.models() if m["name"] == name), None)
+        if model is None:
+            if self.sharing():
+                raise Refused(tr("Dieser PC teilt gerade ein Modell. Beende das zuerst unter „Tools“, „Plugins“.", "This PC shares a model now. Stop that first under “Tools”, “Plugins”."))
+            return super().load(name)
+        if self.model == name and self.link and self.link.alive():
+            return
+        self.unload()  # never two models at the same time
+        self.say("status", phase="load", model=name)
+        try:
+            link, now = plugins.connect(model, lambda link: setattr(self, "loading", link))  # so that the user can stop it
+        except plugins.PluginError as exc:
+            if self.stop.is_set():
+                raise Stopped from None
+            raise Refused(str(exc)) from None
+        finally:
+            self.loading = None
+        self.link, self.model, self.size, self.ctx = link, name, now["ctx"], now["ctx"]
+        self.client = ChatClient(link.base_url, link.key, model["id"], timeout_s=600)
+
+    def unload(self) -> None:
+        super().unload()
+        if self.link:
+            self.link.stop()
+            self.link = None
+
+    def sharing(self) -> dict[str, str] | None:
+        if self.shared and not self.shared.alive():
+            self.unshare()
+        return {"plugin": self.shared.plugin, "model": self.shared.model, "code": self.shared.code} if self.shared else None
+
+    def unshare(self) -> None:
+        if self.shared:
+            self.shared.stop()
+            self.shared = None
+
+    def share(self, name: str, model: str, fresh: bool) -> None:
+        from atelier.serve import Share
+        self.unshare()
+        self.unload()  # never two models at the same time
+        self.shared = Share(self.cfg, name, model, fresh, self.stop.is_set)
+
+    def plugin(self, cmd: dict[str, Any]) -> None:
+        """Add, remove or switch a plugin. Problems go to the form and not into the chat."""
+        problem, offers, name, does = "", None, str(cmd.get("name") or ""), str(cmd.get("do") or "")
+        try:
+            if does == "find":
+                offers = plugins.offered()
+            elif self.away and self.model.endswith("@" + name):
+                self.unload()
+            if does in ("add", "remove", "unshare") and self.shared and self.shared.plugin == name:
+                self.unshare()
+            if does in ("share", "newcode"):
+                self.share(name, str(cmd.get("model") or ""), does == "newcode")
+            elif does == "add":
+                plugins.add(name)
+            elif does == "remove":
+                plugins.remove(name)
+            elif does == "on":
+                plugins.switch_on(name, cmd["settings"] if isinstance(cmd.get("settings"), dict) else {})
+            elif does == "off":
+                plugins.switch_off(name)
+        except (plugins.PluginError, Refused, ServerError, OSError) as exc:
+            problem = str(exc)
+        self.say("plugins", plugins=plugins.shown(), offers=offers, shared=self.sharing(), does=does, name=name, problem=problem)
 
     def wish(self) -> int:
         """The context the user chose, for the app and the terminal. 0: as much as fits."""
@@ -68,6 +152,8 @@ class Volta(Studio):
 
     def fit(self, name: str) -> None:
         """The context for the next load: what the user chose, or the largest size below it that fits."""
+        if any(m["name"] == name for m in plugins.models()):
+            return  # the other PC decides
         want = self.wish()
         if self.model == name and self.size and want == self.wished:
             return  # it runs already. Free memory changes all the time, that must not load it again
@@ -87,7 +173,7 @@ class Volta(Studio):
 
     def best(self) -> str | None:
         from atelier import darwin
-        ok = [m for m in self.usable() if m["fits"]]
+        ok = [m for m in self.usable() if m["fits"] and not m.get("away")]  # only the user sends work to another PC
         if (mine := darwin.chosen()) in [m["name"] for m in ok]:
             return mine
         return next((m["name"] for m in sorted(ok, key=lambda m: m["tight"]) if m["tested"]), ok[0]["name"] if ok else None)
@@ -247,14 +333,14 @@ class Volta(Studio):
         name = model or self.model or self.best()
         if not name:
             raise Refused(tr("Kein Modell passt in den freien Speicher.", "No model fits into the free memory."))
-        can = next((bool(m.get("mmproj")) for m in self.models() if m["name"] == name), False)
+        can = bool(self.info(name).get("mmproj"))
         if pictures and not can:
             raise Refused(tr("Dieses Modell sieht keine Bilder. Wähle eines mit dem Hinweis „sees pictures“.", "This model cannot see pictures. Choose one marked “sees pictures”."))
         self.eyes = can and bool(pictures or any(m.get("images") for m in self.agent.msgs) or any(s.lower() in text.lower() for s in self.showing()))
         self.agent.free["change"] = mode in ("edit", "auto") or self.agent.free["change"] and self.agent.mode == "ask"  # an "always" stays, the mode of the last order does not
         self.agent.mode = mode if mode in ("ask", "edit", "auto", "plan") else "ask"
         self.agent.think = think if think in THINK else "short"
-        self.agent.thinks = next((m.get("thinks", "no") for m in self.models() if m["name"] == name), "no")
+        self.agent.thinks = self.info(name).get("thinks", "no")
         self.working = True
         try:
             if plan is None:
@@ -343,6 +429,8 @@ class Volta(Studio):
             self.say("tide", free_mb=system.mem_available_mb(), total_mb=system.mem_total_mb(), last=True)
         elif op == "mcp":
             self.mcp(cmd)
+        elif op == "plugin":
+            self.plugin(cmd)
         if op in ("task", "undo", "undo_order") and self.agent:
             self.say("starts", items=starts(self.agent.root))
             self.names()
@@ -395,6 +483,8 @@ class Volta(Studio):
         op = cmd["op"]
         if op == "mcp_list":
             self.servers()
+        elif op == "plugins":
+            self.say("plugins", plugins=plugins.shown(), offers=None, shared=self.sharing(), does="", name="", problem="")
         elif op == "hooks":
             self.hook(cmd)
         elif op == "context":
@@ -418,6 +508,7 @@ class Volta(Studio):
             show_folder(self.agent.root)
 
     def close(self) -> None:
+        self.unshare()
         self.starter.close()
         self.others.close()
         super().close()
@@ -443,7 +534,7 @@ def serve(cfg: dict) -> int:
                         volta.show()
                 except Exception as exc:  # noqa: BLE001 - this thread must go on reading
                     emit("error", message=f"{type(exc).__name__}: {str(exc)[:200]}")
-            elif cmd.get("op") in ("start", "type", "end", "reveal", "hurry", "note", "mcp_list", "hooks", "clipboard", "context"):
+            elif cmd.get("op") in ("start", "type", "end", "reveal", "hurry", "note", "mcp_list", "plugins", "hooks", "clipboard", "context"):
                 try:
                     volta.at_once(cmd)
                 except Exception as exc:  # noqa: BLE001 - this thread must go on reading
