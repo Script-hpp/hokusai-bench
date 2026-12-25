@@ -36,7 +36,9 @@ canvas{display:block;image-rendering:pixelated;background:
 <div class="pal" id="pal"></div><div class="info" id="info">Warte auf ein Modell, das zeichnet …</div></div>
 <script>
 const c=document.getElementById('c'),ctx=c.getContext('2d');let last='';
-function draw(s){const w=s.width,h=s.height,px=Math.floor(512/Math.max(w,h));c.width=w*px;c.height=h*px;
+function draw(s){if(!s.grid){if(!s.image)return;const i=new Image();i.onload=()=>{c.width=c.height=512;ctx.drawImage(i,0,0,512,512);};i.src=s.image;
+ document.getElementById('pal').innerHTML='';document.getElementById('info').textContent=`3D · ${s.steps} Formen · zuletzt: ${s.last||'–'}`;return;}
+ const w=s.width,h=s.height,px=Math.floor(512/Math.max(w,h));c.width=w*px;c.height=h*px;
  ctx.clearRect(0,0,c.width,c.height);
  s.grid.forEach((row,y)=>[...row].forEach((ch,x)=>{const col=s.palette[ch];if(col){ctx.fillStyle=col;ctx.fillRect(x*px,y*px,px,px);}
    else if(!(ch in s.palette)){ctx.fillStyle='#ff00ff';ctx.fillRect(x*px,y*px,px,px);}}));

@@ -121,6 +121,8 @@ function waitHTML(title, pct, detail, extra = "") {
     <div class="tip muted small">Tip: ${esc(TIPS[quoteIx % TIPS.length])}</div></div>`;
 }
 const fmtTime = s => s < 60 ? `${Math.max(1, Math.round(s))} s` : `${Math.round(s / 60)} min`;
+/** Time left, only as exact as an estimate can be. */
+const fmtLeft = s => { const m = s / 60; return m < 1.5 ? "about a minute left" : m < 10 ? `about ${Math.round(m)} min left` : m < 90 ? `about ${Math.round(m / 5) * 5} min left` : `about ${(Math.round(m / 30) / 2).toString()} hours left`; };
 
 /** Loading looks like what is coming. */
 const skeleton = n => `<div class="cards">${`<div class="mcard"><i class="sk mtile"></i><div><i class="sk w80"></i><i class="sk w40"></i></div></div>`.repeat(n)}</div>`;
@@ -461,8 +463,16 @@ function renderJobs() {
   $("#jobs").innerHTML = Object.values(state.jobs).map(j => {
     const pct = j.total ? Math.min(100, (100 * j.done) / j.total) : 0;
     return `<div class="job"><div>${esc(j.label)}</div><div class="muted">${esc(j.text)}</div>
-      ${j.total ? `<div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div>` : ""}</div>`;
+      <div class="bar tide${j.total ? "" : " open"}"><i style="width:${j.total ? Math.max(4, pct).toFixed(1) : 100}%"></i></div></div>`;
   }).join("");
+  tide();
+}
+// The bar of a running job is water. Four small steps a second instead of a CSS animation: what is being measured must not share the PC with one.
+let tideTimer = 0, tideAt = 0;
+function tide() {
+  const on = Object.keys(state.jobs).length > 0;
+  if (!on || matchMedia("(prefers-reduced-motion: reduce)").matches) { clearInterval(tideTimer); tideTimer = 0; return; }
+  tideTimer ||= setInterval(() => { if (!document.hidden) $("#jobs").style.setProperty("--drift", `${tideAt = (tideAt + 3) % 24}px`); }, 250);
 }
 
 // Darwin runs as a job like the others, but has its own page.
@@ -845,7 +855,43 @@ function runSuites() {
   return [...areas.filter(a => a !== "art"), ...(areas.includes("art") ? $$("#run-art input[value]:checked").map(i => i.value).filter(v => v.length === 1) : [])].sort();
 }
 const runDepth = () => DEPTHS[runWave.level];
-function runTitle(title, line) { $("#run-title").textContent = title; $("#run-line").textContent = line; }
+function runTitle(title, line, more = "") {
+  const h = $("#run-title");
+  if (h.textContent !== title) { h.textContent = title; h.removeAttribute("aria-label"); }
+  $("#run-line").textContent = line;
+  runSay(more);
+}
+/** The small line below: the time left, or, during the long speed tests, what is going on, one sentence after the other. */
+let sayTimer = 0, saying = "";
+function runSay(what) {
+  const lines = [what].flat(), key = lines.join("|"), el = $("#run-more");
+  if (key === saying) return;
+  saying = key;
+  clearInterval(sayTimer);
+  let i = 0;
+  const say = () => { const s = document.createElement("span"); s.textContent = lines[i++ % lines.length]; el.replaceChildren(s); };
+  say();
+  if (lines.length > 1) sayTimer = setInterval(say, 9000);
+}
+/** The name of a new model comes in like a wave, letter by letter, once, while it loads. */
+function runArrive(name) {
+  const h = $("#run-title");
+  h.setAttribute("aria-label", name);
+  h.replaceChildren(...name.split(/(?<=[-_. ])/).map((word, w, all) => {
+    const from = all.slice(0, w).join("").length, box = document.createElement("span");
+    box.className = "word"; box.setAttribute("aria-hidden", "true");
+    box.append(...[...word].map((c, i) => { const s = document.createElement("span"); s.textContent = c; s.style.setProperty("--i", from + i); return s; }));
+    return box;
+  }));
+}
+const MEASURES = {
+  "quant.kld": ["Reading a page of Kafka and guessing every next word", "The surer the guesses, the less was lost when the model was made smaller"],
+  "speed.llama_bench": ["Timing how fast it reads and answers", "Nobody grades the answers here, only the clock counts"],
+  "speed.offload": ["Moving the model layer by layer onto the graphics card", "Without the card it is much slower, so this takes a few minutes", "This shows what a smaller graphics card would do"],
+  "speed.stream": ["Asking the usual questions and timing the first word"],
+  "speed.context": ["Handing over longer and longer texts", "The longer the text, the longer you wait for the first word"],
+  "speed.sustained": ["Telling an endless story for five minutes", "Does it slow down when the PC gets warm?", "The story gets longer too, that costs speed as well", "Most laptops start to sweat about now"],
+};
 function runSummary() {
   if (busy("run")) return;
   const n = runModels().length, k = runSuites().length, min = n * runDepth().min * (k / 6 * .8 + .2);
@@ -927,6 +973,8 @@ const call = {
     $("#call-task").textContent = `${model}: ${task}`;
     $$("#call button").forEach(b => { b.disabled = false; b.classList.remove("on"); });
   },
+  /** The next model starts or speed is measured: nothing to guess. */
+  leave() { this.next = null; $("#call").hidden = true; $("#call-line").textContent = ""; },
   pick(b) {
     if (!this.next || this.next.guess != null || Date.now() - this.since < 350) return;  // the click was meant for the task before
     this.next.guess = b.dataset.call === "1";
@@ -956,7 +1004,7 @@ function startRun() {
   if (busy("pull:")) return toast("Wait for downloads to finish first: they skew the results.", true);
   const args = ["run", "--suite", depth === "full" ? (all ? "full" : suites.join(",")) : (all ? depth : depth + ":" + suites.join(",")), "--models", models.join(","), "-y", "--no-open"];
   if (!$("#run-jury").checked) args.push("--no-jury");
-  const log = $("#run-log"), t0 = Date.now(), ran = {}, count = {};
+  const log = $("#run-log"), ran = {}, count = {};
   let done = 0;
   log.textContent = `$ bench ${args.join(" ")}\n`;
   const running = on => {
@@ -975,22 +1023,35 @@ function startRun() {
     const j = state.jobs.run;
     if (json?.event === "run_progress" && j) {
       j.done = json.done; j.total = json.total;
-      const left = json.done && json.total > json.done ? `, about ${fmtTime((Date.now() - t0) / 1000 / json.done * (json.total - json.done))} left` : "";
+      const which = json.count > 1 ? `Model ${json.index + 1} of ${json.count}` : "", left = json.left_s != null ? fmtLeft(json.left_s) : "";
+      const where = [which, `${json.model_done} of ${json.model_total} tasks`].filter(Boolean).join(" · ");
       if (json.phase === "jury") {
         j.text = "second opinion";
         $("#call").hidden = true;
-        runTitle("Looking at the pictures", `Picture ${json.done + 1} of ${json.total}`);
+        runEasel.clear();
+        runTitle("Looking at the pictures", "All models are done. A second model gives its opinion.");
       } else if (json.phase === "model") {
         j.text = json.model;
-        runTitle(json.model, `Model ${json.index + 1} of ${json.count} is loading`);
+        call.leave();
+        runEasel.clear();
+        runArrive(json.model);
+        runTitle(json.model, [which, "getting ready"].filter(Boolean).join(" · "), left);
         runSky.to(json.total ? json.done / json.total : 0);
+      } else if (json.phase === "measure") {
+        call.leave();
+        j.text = `${json.model}: speed`;
+        runTitle(json.model, where, MEASURES[json.id] || json.task);
       } else if (json.phase === "task") {
         call.ask(json.model, json.task);
+        runEasel.task(json.task);
+        j.text = where;
+        runTitle(json.model, where, left);
       } else {
         call.result(json);
-        j.text = `${json.done}/${json.total} tasks`;
+        j.text = where;
+        if (json.picture) runEasel.finished(json.picture, json.task);
         done = json.done;
-        runTitle(json.model, `${json.done} of ${json.total} tasks${left}`);
+        runTitle(json.model, where, json.suite === "A" ? saying.split("|") : left);
         runSky.to(json.done / json.total);
         if (json.suite !== "A" && (json.score != null || json.status === "unsupported" || json.status === "error")) {
           const nth = count[json.model + json.task] = (count[json.model + json.task] || 0) + 1;
@@ -1051,23 +1112,25 @@ async function loadRuns() {
 
 async function loadGallery() {
   const box = $("#gallery-list");
-  if (!state.runs) box.innerHTML = `<div class="panel muted">Loading sessions …</div>`;
+  if (!state.runs) { box.innerHTML = `<div class="panel muted">Loading sessions …</div>`; hung = ""; }
   await loadRuns();
   renderGallery();
   renderBoard();
 }
 
 // The Vernissage: one session hangs on the wall, the others wait below. Which one is kept by its folder name.
-let shownRun = null;
+let shownRun = null, hung = "";  // hung: what is on the wall, so the same pictures are not hung (and faded in) twice
 const vnMark = e => logoOf(e.model) || `<i class="vn-dot" style="background:${familyColor(e.model)}"></i>`;
 const vnName = e => window.modelName(e.model).name;
 
 function renderGallery() {
   const box = $("#gallery-list"), runs = (state.runs || []).filter(r => r.kind !== "score");
   if (!runs.length) {
+    hung = "";
     box.innerHTML = `<div class="vn-wall bare"><p>The walls are still empty.<br><a href="#" data-goto="run">Start a benchmark</a> and your models fill them.</p></div>`;
     return;
   }
+  const before = shownRun;
   const r = runs.find(x => x.name === shownRun) || runs.find(x => x.works.length > 2) || runs[0];
   shownRun = r.name;
   const at = state.runs.indexOf(r);
@@ -1085,7 +1148,7 @@ function renderGallery() {
       <span class="vn-when"><b>${esc(whenText(x))}</b><small>${[DEPTH_EN[x.mode] || x.suite, !x.finished && "incomplete"].filter(Boolean).map(esc).join(" · ")}</small></span>
       <span class="vn-cast">${x.entries.slice(0, 6).map(e => `<span title="${esc(e.model)}">${vnMark(e)}</span>`).join("")}<small>${x.entries.length === 1 ? esc(vnName(x.entries[0])) : x.entries.length ? `${x.entries.length} models` : "no points yet"}</small></span>
       <span class="vn-mini">${x.works.slice(0, 4).map(w => `<img src="${w.img}" alt="" loading="lazy">`).join("")}</span></button></li>`).join("");
-  box.innerHTML = `<section class="vn-wall" aria-label="Pictures of this session">
+  const html = `<section class="vn-wall${before === r.name && hung ? " still" : ""}" aria-label="Pictures of this session">
       <header><div><h2>${esc(whenText(r))}</h2><p>${facts}${r.finished ? "" : ` · <span class="vn-cut" title="Stopped before the end. Finished attempts are saved, the numbers cover what ran.">incomplete</span>`}</p></div>
         <div class="actions">${r.duels.length ? `<button data-duel="${at}" title="Replay two models side by side">Duel</button>` : ""}
           ${r.report ? `<button class="primary" data-open="${esc(r.report)}">Open report</button>` : `<button data-report="${at}" title="Builds the report from the finished attempts">Create report</button>`}</div></header>
@@ -1093,6 +1156,10 @@ function renderGallery() {
     ${artists ? `<section class="vn-artists"><h2>The artists</h2><ol>${artists}</ol></section>` : ""}
     ${r.duel_pages.length ? `<p class="vn-duels">Recorded duels: ${r.duel_pages.map(d => `<button class="link" data-open="${esc(d.path)}">${esc(r.duels.find(x => x.task === d.task)?.title ?? d.task)}</button>`).join(" ")}</p>` : ""}
     ${past ? `<section class="vn-past"><h2>Other sessions</h2><ol>${past}</ol></section>` : ""}`;
+  const key = html.replace("vn-wall still", "vn-wall");
+  if (key === hung) return;
+  hung = key;
+  box.innerHTML = html;
 }
 
 // Small pictures are pixel art: enlarge them with hard edges.
@@ -1121,7 +1188,7 @@ $("#gallery-refresh").addEventListener("click", loadGallery);
 $("#gallery-list").addEventListener("click", async e => {
   const work = e.target.closest("[data-work]"), other = e.target.closest("[data-show]");
   if (work) return vnShow(+work.dataset.work);
-  if (other) { shownRun = other.dataset.show; renderGallery(); $("main").scrollTo({ top: 0 }); return; }
+  if (other) { shownRun = other.dataset.show; hung = ""; renderGallery(); $("main").scrollTo({ top: 0 }); return; }
   const open = e.target.closest("[data-open]");
   if (open) return invoke("open_report", { path: open.dataset.open }).catch(err => toast(String(err), true));
   const rep = e.target.closest("[data-report]");
@@ -1262,30 +1329,54 @@ function drawEasel(cv, st) {
   }));
 }
 function liveEasel(root) {
-  let timer = null, since = 0, lastT = 0;
+  let timer = null, since = 0, lastT = 0, task = "", turn = 0;
+  /** A picture of the core, as large as it fits. Small ones are pixel art and keep their hard edges. */
+  const picture = (src, text) => {
+    const mine = ++turn, img = new Image();
+    img.onload = () => {
+      if (mine !== turn) return;  // something newer is shown by now
+      cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+      cv.classList.toggle("smooth", img.naturalWidth > 200);
+      cv.getContext("2d").drawImage(img, 0, 0);
+      root.classList.add("on"); cap.textContent = text;
+    };
+    img.src = src;
+  };
+  const painted = st => st.grid.some(row => [...row].some(ch => st.palette[ch]));
   const cv = $("canvas", root), cap = $(".live-cap", root);
   return {
     async start() {
       this.stop();
       since = Date.now() / 1000 - 1;
       lastT = 0;
-      root.classList.remove("on");
+      this.clear();
       const path = await getEaselPath();
       if (!path) return;
       const tick = async () => {
         try {
           const st = await invoke("easel_state", { path });
-          if (st && st.time >= since && st.time !== lastT && st.grid) {
+          if (st && st.time >= since && st.time !== lastT && (st.image || st.grid)) {
             lastT = st.time;
-            drawEasel(cv, st);
-            root.classList.add("on");
-            cap.textContent = `Live · step ${st.steps}${st.last ? " · " + st.last : ""}`;
+            // Every task begins with an empty canvas: the last picture stays until there is something new to see.
+            if (st.image) { root.classList.add("live"); picture(st.image, `${task || "Live"} · ${st.steps} shape${st.steps === 1 ? "" : "s"}`); }
+            else if (painted(st)) {
+              turn++;
+              cv.classList.remove("smooth");
+              drawEasel(cv, st);
+              root.classList.add("on", "live");
+              cap.textContent = `${task || "Live"} · step ${st.steps}`;
+            }
           }
         } catch { /* file busy while it is replaced: next tick */ }
         timer = setTimeout(tick, 300);
       };
       tick();
     },
+    task(name) { task = name; },
+    /** The graded work, also for drawings that never touch the canvas (icons and logos). */
+    finished(src, name) { since = Date.now() / 1000; root.classList.remove("live"); picture(src, `Finished: ${name}`); },
+    /** The next model: nothing of the one before stays. */
+    clear() { turn++; task = ""; since = Math.max(since, Date.now() / 1000 - 1); root.classList.remove("on", "live"); cap.textContent = ""; },
     stop() { clearTimeout(timer); timer = null; },
   };
 }
@@ -1340,6 +1431,13 @@ renderFiles();
 loadProfile();
 
 loadLogos();
+
+// -- The guide: what is where. Opens by itself once, later from the sidebar. ----------------------
+$("#guide-open").addEventListener("click", () => $("#guide").showModal());
+$("#guide").addEventListener("click", e => { if (e.target === e.currentTarget || e.target.closest("button, [data-goto]")) $("#guide").close(); });
+if (!localStorage.getItem("guide seen")) $("#guide").showModal();
+$("#guide").addEventListener("close", () => localStorage.setItem("guide seen", "1"));
+$$("select").forEach(window.dropdown);
 
 // -- The names: a short story behind each part, only when somebody asks --------------------------
 const WHY = {

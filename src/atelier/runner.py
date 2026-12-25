@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -105,6 +106,17 @@ def attempt_key(model: str, task: Task, reasoning: str, attempt: int, case: str 
     return f"{model}|{task.key}|{reasoning}|{attempt}|{case}"
 
 
+# Typical seconds of a task, measured on a desktop graphics card. Only the ratio counts: the speed tasks at the
+# start of a model take minutes, most others seconds, so a plain average per task is far off for a long time.
+TYPICAL_S = {"speed.sustained": 300, "speed.offload": 95, "speed.llama_bench": 35, "quant.kld": 55, "speed.context": 35,
+             "speed.stream": 15, "A": 30, "B": 9, "C": 3, "D": 22, "E": 22, "F": 8}
+LEFT_FROM = 0.04  # share of the work after which the time left is more than a guess
+
+
+def typical_s(task_id: str | None, suite: str | None) -> float:
+    return TYPICAL_S.get(task_id or "") or TYPICAL_S.get(suite or "", 10)
+
+
 @dataclass
 class RunSettings:
     mode: str                      # quick | standard | full
@@ -128,6 +140,9 @@ class Session:
         modes = 2 if settings.reasoning == "both" else 1
         self._total = len(tasks) * len(artists) * settings.repetitions * modes
         self._done_keys: set[tuple] = set()
+        self._index = 0       # model at work
+        self._work_done = 0.0  # typical seconds of the finished tasks of this model
+        self._begun: tuple[float, float] | None = None  # time and share of the work at the first task: tuning and resumed tasks tell nothing about the pace
         self.out = out_dir
         self.console = console
         self.log = RunLog(out_dir / "runs.jsonl")
@@ -193,6 +208,37 @@ class Session:
         if os.environ.get("ATELIER_PROGRESS") == "1":
             print(json.dumps({"event": "run_progress", **event}, ensure_ascii=False), flush=True)
 
+    def _where(self, begin: bool = True) -> dict[str, Any]:
+        """Which model, how far it is, and the seconds left (None as long as that would be a guess)."""
+        models = max(1, len(self.artists))
+        per_model = self._total // models
+        name = self.artists[self._index].name if self.artists else None
+        done = sum(1 for k in self._done_keys if k[0] == name)
+        work = sum(typical_s(t.id, t.suite) for t in self.tasks) * (per_model / max(1, len(self.tasks)))
+        share = (self._index + min(1.0, self._work_done / work if work else 0.0)) / models
+        if self._begun is None and begin:
+            self._begun = (time.monotonic(), share)
+        t0, first = self._begun or (0.0, share)
+        ran = share - first
+        left = (time.monotonic() - t0) / ran * (1 - share) if ran >= LEFT_FROM else None
+        return {"index": self._index, "count": models, "model_done": done, "model_total": max(per_model, done),
+                "left_s": round(left) if left is not None else None}
+
+    def measuring(self, artist: Artist, task: Task) -> None:
+        """A speed task begins. They take minutes and report nothing before their end."""
+        self.progress(phase="measure", model=artist.name, task=_shown_title(task.id, task.title), id=task.id, suite=task.suite,
+                      done=len(self._done_keys), total=max(self._total, len(self._done_keys)), **self._where())
+
+    def _picture(self, row: dict[str, Any]) -> str | None:
+        """The finished work for the app, small enough for one line."""
+        if os.environ.get("ATELIER_PROGRESS") != "1" or not str(row.get("artifact") or "").endswith(".png"):
+            return None
+        try:
+            data = (self.out / row["artifact"]).read_bytes()
+        except OSError:
+            return None
+        return "data:image/png;base64," + base64.b64encode(data).decode() if len(data) < 300_000 else None
+
     def emit(self, row: dict[str, Any]) -> None:
         if self._srv is not None and self._fault_mark is not None and row.get("status") != "unsupported":
             now = self._srv.major_faults()
@@ -202,12 +248,14 @@ class Session:
         key = (row.get("model"), row.get("task_id"), row.get("reasoning"), row.get("attempt"))
         if key not in self._done_keys:
             self._done_keys.add(key)
+            self._work_done += typical_s(row.get("task_id"), row.get("suite"))
             total = max(self._total, len(self._done_keys))
             self.progress(done=len(self._done_keys), total=total, model=row.get("model"),
                           task=_shown_title(row.get("task_id"), row.get("task_title")), status=row["status"],
                           score=row.get("score"), passed=row.get("passed"), suite=row.get("suite"), level=row.get("level"),
                           reason=row.get("grader_details") if row["status"] == "unsupported" else None,
-                          flag=row["status"] if row["status"] in ("timeout", "error") else next((k for k in ("made_up", "cut_off") if row.get(k)), None))
+                          flag=row["status"] if row["status"] in ("timeout", "error") else next((k for k in ("made_up", "cut_off") if row.get(k)), None),
+                          picture=self._picture(row), **self._where())
         status = row["status"]
         label = f"{row['model']} · {row['task_id']}"
         if row.get("case"):
@@ -237,6 +285,7 @@ class Session:
     # -- main loop -----------------------------------------------------------------------
     def run(self) -> None:
         for i, artist in enumerate(self.artists):
+            self._index, self._work_done = i, 0.0
             if i > 0 and self.proto["cooldown_s"] and self._has_work(artist):
                 self.console.print(f"[dim]Abkühlen: {self.proto['cooldown_s']} s[/]")
                 time.sleep(self.proto["cooldown_s"])
@@ -244,8 +293,7 @@ class Session:
                 self.console.print(f"[dim]{artist.name}: schon fertig (fortgesetzt)[/]")
                 continue
             self.console.rule(f"[bold]{artist.name}[/]")
-            self.progress(phase="model", model=artist.name, index=i, count=len(self.artists),
-                          done=len(self._done_keys), total=self._total)
+            self.progress(phase="model", model=artist.name, done=len(self._done_keys), total=self._total, **self._where(begin=False))
             try:
                 if artist.kind == "gguf":
                     self.run_gguf(artist)
@@ -330,6 +378,8 @@ class Session:
 
         # Suite A with llama-bench runs before the server: never two models at once.
         for task in self.tasks:
+            if is_bench_task(task):
+                self.measuring(artist, task)
             if task.kind == "speed" and task.id == "speed.llama_bench":
                 self.speed_llama_bench(artist, task, tuned, state)
             elif task.kind == "speed" and task.id == "speed.offload":
@@ -411,6 +461,7 @@ class Session:
         for task in tasks:
             ok, why = capmod.needs_met(task.needs, caps, ctx)
             if task.kind == "speed":
+                self.measuring(artist, task)
                 self.speed_server(artist, client, task, flags, state, caps, ok, why)
                 continue
             for requested, effective in modes:
@@ -425,7 +476,7 @@ class Session:
                         row.update(status="unsupported", score=None, passed=None, grader_details=why)
                     else:
                         self.progress(phase="task", model=artist.name, task=_shown_title(task.id, task.title), suite=task.suite,
-                                      done=len(self._done_keys), total=max(self._total, len(self._done_keys)))
+                                      done=len(self._done_keys), total=max(self._total, len(self._done_keys)), **self._where())
                         shown = variant(task, attempt)
                         if shown is not task:
                             row["variant"] = attempt

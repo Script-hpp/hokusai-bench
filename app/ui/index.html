@@ -27,6 +27,7 @@
     <div class="grow"></div>
     <div id="jobs" class="jobs"></div>
     <button id="update" class="update" type="button" hidden></button>
+    <button id="guide-open" class="link small" type="button">What is where?</button>
     <small id="core-info" class="core-info"></small>
   </nav>
 
@@ -152,7 +153,7 @@
     <!-- Benchmark -->
     <section id="page-run" class="page">
       <div class="voyage"><canvas id="run-sky" aria-hidden="true"></canvas>
-        <div role="status"><h1 id="run-title"></h1><p id="run-line"></p></div></div>
+        <div role="status"><h1 id="run-title"></h1><p id="run-line"></p><p id="run-more"></p></div></div>
 
       <div id="run-now" class="run-now" hidden>
         <div class="live-easel"><canvas width="256" height="256" aria-label="Live canvas"></canvas><div class="live-cap muted small"></div></div>
@@ -263,7 +264,7 @@
   <dialog id="vn-dlg" class="vn-dlg" aria-labelledby="vn-title">
     <div class="vn-close"><img id="vn-img" alt=""></div>
     <div class="vn-plate"><h2 id="vn-title"></h2><p id="vn-by"></p><p id="vn-points"></p></div>
-    <button type="button" id="vn-prev" aria-label="Previous picture">‹</button><button type="button" id="vn-next" aria-label="Next picture">›</button>
+    <button type="button" id="vn-prev" aria-label="Previous picture"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button><button type="button" id="vn-next" aria-label="Next picture"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
     <button type="button" id="vn-x" class="ghost" autofocus>Close</button>
   </dialog>
 
@@ -287,6 +288,20 @@
 
   <div id="toast" class="toast" hidden></div>
   <dialog id="why" class="why"></dialog>
+  <dialog id="guide" class="dlg guide" aria-labelledby="guide-title">
+    <h2 id="guide-title">What do you want to do?</h2>
+    <ul>
+      <li><a href="#" data-goto="models"><b>Get an AI model</b><span>Models: download one that fits your PC. Everything else needs one.</span></a></li>
+      <li><a href="#" data-goto="volta"><b>Let it work for you</b><span>Workspace: choose a folder and say what you want to have done.</span></a></li>
+      <li><a href="#" data-goto="darwin"><b>Make it faster</b><span>Optimize: finds the best version and settings for this PC.</span></a></li>
+      <li><a href="#" data-goto="euler"><b>Build a 3D model</b><span>Studio: describe an object and it is built.</span></a></li>
+      <li><a href="#" data-goto="run"><b>Find out which model is best</b><span>Benchmark: the same tasks for every model.</span></a></li>
+      <li><a href="#" data-goto="gallery"><b>See the results</b><span>Vernissage shows what they made, Leaderboard who did best.</span></a></li>
+      <li><a href="#" data-goto="pc"><b>See what your PC can do</b><span>My PC: memory, your models and a score to compare.</span></a></li>
+    </ul>
+    <div class="dlg-actions"><div class="grow"></div><button type="button" class="primary" autofocus>Got it</button></div>
+  </dialog>
+  <script src="dropdown.js"></script>
   <script src="scene.js"></script>
 <script src="wave.js"></script>
   <script src="euler.js"></script>
