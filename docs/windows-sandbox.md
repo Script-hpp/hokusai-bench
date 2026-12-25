@@ -1,6 +1,8 @@
 # Sandbox für Volta unter Windows
 
-Stand 25.12.2026, `src/atelier/winbox.py`. Getestet auf einem PC mit Windows 11, ohne Adminrechte.
+Stand 25.12.2026, `src/atelier/winbox.py`. Getestet auf einem PC mit einer Vorabversion von Windows 11 (Build 26300), ohne Adminrechte.
+
+**Braucht ein neues Windows.** Unter Windows 11 24H2 (Build 26100) und Windows Server 2022 darf ein Container `NUL` nicht öffnen, gemessen auf den Rechnern von GitHub. Git und Cargo brechen dort sofort ab. Freigeben könnte das nur ein Administrator. Volta prüft `NUL` darum beim Start. Geht es nicht, gibt es dort keine Sandbox und Volta fragt vor Befehlen wie bisher. Ab welchem Build es geht, ist nicht bekannt.
 
 Befehle und Programme laufen in einem AppContainer. Das ist eine Windows-Funktion, die auch Store-Apps einsperrt. Nur Standardbibliothek (`ctypes`), keine Adminrechte.
 
@@ -23,4 +25,4 @@ Befehle und Programme laufen in einem AppContainer. Das ist eine Windows-Funktio
 - `ping` geht nicht, auch nicht als Pause.
 - Pakete, die der Nutzer mit `pip install --user` installiert hat, sieht ein Befehl nicht.
 - Das Feld `server` von `run` geht unter Windows weiterhin nicht.
-- Rust und C bauen und laufen in der Sandbox (Visual Studio 18, cargo 1.95). Nicht geprüft: Go, die fertige App (PyInstaller), Python von python.org, sehr große Projektordner, Windows 10.
+- Rust und C bauen und laufen in der Sandbox (Visual Studio 18, cargo 1.95). Nicht geprüft: Go, die fertige App (PyInstaller), Python von python.org, sehr große Projektordner, Windows 11 25H2.

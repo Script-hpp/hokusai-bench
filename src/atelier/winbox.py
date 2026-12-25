@@ -383,7 +383,8 @@ def shell(command: str) -> str:
 
 
 def available() -> bool:
-    """Does it hold on this PC? A small command has to run, and must not read a file next to its folder."""
+    """Does it hold on this PC, and is it of use? A small command has to run, and must not read a file next to its folder.
+    Windows 11 24H2 and older lets no container open NUL, only an administrator could change that. Git and Cargo then fail."""
     if sys.platform != "win32":
         return False
     name = "hokusai.volta.check"
@@ -395,13 +396,13 @@ def available() -> bool:
             Path(tmp, "no.txt").write_text("OUTSIDE")
             sid = sid_of(name)
             grant(inner, sid, "RX")
-            p = Boxed(shell(f'type yes.txt & type "{Path(tmp, "no.txt")}"'), inner, {**{k: os.environ[k] for k in KEEP if k in os.environ}, "LOCALAPPDATA": str(inner)}, sid, nul.fileno(), out.fileno())
+            p = Boxed(shell(f'type yes.txt & type "{Path(tmp, "no.txt")}" & echo x> nul && echo NULL'), inner, {**{k: os.environ[k] for k in KEEP if k in os.environ}, "LOCALAPPDATA": str(inner)}, sid, nul.fileno(), out.fileno())
             try:
                 p.wait(10)
             finally:
                 p.kill()
             out.seek(0)
             text = out.read()
-            return b"INSIDE" in text and b"OUTSIDE" not in text
+            return b"INSIDE" in text and b"OUTSIDE" not in text and b"NULL" in text
     except (OSError, AttributeError, subprocess.SubprocessError):
         return False
