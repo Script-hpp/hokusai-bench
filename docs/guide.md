@@ -54,6 +54,8 @@ The command comes with the app. On Windows and macOS, and with the AppImage, ope
 
 Install [Blender](https://www.blender.org) first. Open **Studio** and write what you need, for example "a small red fire engine". Euler looks for the closest template and the model changes it. Then go on with "make the ladder longer". The wave sets the level of detail. *Export GLB* gives you a file for a game engine.
 
+**Build freely** lets the model write the Blender code itself. It is the default with Qwen4 35B on Linux and takes minutes. Every state becomes a draft, and the model picks the best one. You can take another draft on the right, or stop early with *Good enough*. Small models do better with templates, and Euler says so before it starts. On Linux the code runs locked in, without your files and without internet. Where that is not possible, Euler asks you first.
+
 ## 5. Kepler: test your models
 
 Open **Benchmark**, choose what the model should be good at, how thorough the test is, and which models take part. They run one after another. You can stop at any time, finished tasks are saved.

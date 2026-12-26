@@ -100,12 +100,13 @@
                 <button id="eu-chip" type="button" aria-expanded="false" aria-controls="eu-pop" title="Level of detail"><svg viewBox="0 0 26 16" aria-hidden="true"><path id="eu-ic"/></svg><span id="eu-cn"></span></button>
                 <button id="eu-start-b" class="eu-pickb" type="button" aria-expanded="false" aria-controls="eu-menu" title="Starting point">Euler finds a start</button><select id="eu-start" hidden></select>
                 <button id="eu-model-b" class="eu-pickb" type="button" aria-expanded="false" aria-controls="eu-menu" title="Model"><i class="sk"></i></button><select id="eu-model" hidden></select>
-                <button id="eu-send" class="primary" type="submit">Build</button>
+                <button id="eu-enough" type="button" title="Stop here and take the best draft so far" hidden>Good enough</button><button id="eu-send" class="primary" type="submit">Build</button>
               </div>
             </form>
           </div>
         </div>
         <div class="eu-aside">
+          <h2 id="eu-drafts-title" hidden>Drafts</h2><div id="eu-drafts" class="eu-drafts" hidden></div>
           <h2 id="eu-parts-title">Parts</h2><div id="eu-parts"></div>
           <h2>Checks</h2><div id="eu-checks"></div>
           <h2>Changes</h2><ol id="eu-log"></ol>

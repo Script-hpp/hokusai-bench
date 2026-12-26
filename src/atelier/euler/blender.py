@@ -1,7 +1,8 @@
 """Start headless Blender in a sandbox and talk to worker.txt (Python for Blender; .txt so that nothing imports it here).
 
 Sandbox: own process, temporary home and working folder, --factory-startup (no add-ons or settings of the user),
-time limit per command, and on Linux no network. Only our own code runs in there, the model writes data, not code.
+time limit per command, and on Linux no network. With locked=True (free building, free.py) code of the model runs in there: then
+bubblewrap also hides the home folder of the user, and only the working folder can be written.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ import json
 import os
 import queue
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -44,20 +46,50 @@ def find_blender(cfg: dict | None = None) -> str | None:
     return None
 
 
+def can_lock() -> bool:
+    """Can Blender run code of a model without reaching files and network? Linux with bubblewrap."""
+    from atelier.volta.tools import boxed
+    return sys.platform.startswith("linux") and boxed()
+
+
+def fetch(file: Path) -> bytes:
+    """Read a file that a locked Blender wrote. Code of a model could put a link there that points at files of the user."""
+    fd = os.open(file, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+    with os.fdopen(fd, "rb") as f:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("not a file")
+        return f.read()
+
+
+def lock(binary: str, home: Path) -> list[str]:
+    """The start of the command: the system is read-only, the home folder, /tmp and the network are gone."""
+    real = Path(binary).resolve()
+    cmd = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--dev-bind-try", "/dev/dri", "/dev/dri", "--proc", "/proc"]
+    for hidden in dict.fromkeys(("/tmp", "/run", "/root", "/home", "/mnt", "/media", str(Path.home()))):
+        if Path(hidden).is_dir() and not Path(hidden).is_symlink():
+            cmd += ["--tmpfs", hidden]
+    if any(real.is_relative_to(d) for d in (Path.home(), "/home", "/tmp", "/run", "/mnt", "/media", "/root")):  # unpacked by the user
+        cmd += ["--ro-bind", str(real.parent), str(real.parent)]
+    return [*cmd, "--ro-bind", str(WORKER), str(WORKER), "--bind", str(home), str(home), "--chdir", str(home), "--unshare-net", "--unshare-pid", "--unshare-ipc", "--new-session", "--die-with-parent", str(real)]
+
+
 class Blender:
-    def __init__(self, binary: str | None = None, timeout_s: float = 60):
+    def __init__(self, binary: str | None = None, timeout_s: float = 60, locked: bool = False):
+        self.locked = locked
         self.binary = binary or find_blender()
         if not self.binary:
             raise BlenderError(tr("Blender nicht gefunden", "Blender was not found"))
         self.timeout_s = timeout_s
         self.tmp = Path(tempfile.mkdtemp(prefix="atelier-blender-"))
         self.proc: subprocess.Popen | None = None
-        self.lines: queue.Queue[str] = queue.Queue()
+        self.lines: queue.Queue[str | None] = queue.Queue()
         self.version: str | None = None
 
     def start(self) -> "Blender":
         cmd = [self.binary, "-b", "--factory-startup", "--python-exit-code", "1", "--python", str(WORKER)]
-        if sys.platform.startswith("linux") and shutil.which("unshare"):
+        if self.locked:
+            cmd = [*lock(self.binary, self.tmp), "--disable-autoexec", *cmd[1:]]
+        elif sys.platform.startswith("linux") and shutil.which("unshare"):
             cmd = ["unshare", "-rn", *cmd]
         env = {k: v for k, v in os.environ.items() if k.upper() in KEEP_ENV}
         env["HOME"] = env["USERPROFILE"] = str(self.tmp)
@@ -76,10 +108,13 @@ class Blender:
         for line in self.proc.stdout:
             if line.startswith("@@JSON "):
                 self.lines.put(line[7:])
+        self.lines.put(None)  # Blender ended
 
     def _read(self, timeout: float) -> dict:
         try:
-            return json.loads(self.lines.get(timeout=timeout))
+            if (line := self.lines.get(timeout=timeout)) is None:
+                raise BlenderError(tr("Blender ist abgestürzt", "Blender crashed"))
+            return json.loads(line)
         except queue.Empty:
             self.stop()
             raise BlenderError(tr(f"Blender antwortet nicht innerhalb von {timeout:.0f} s", f"Blender did not answer within {timeout:.0f} s")) from None
