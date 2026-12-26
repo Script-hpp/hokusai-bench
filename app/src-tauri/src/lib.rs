@@ -109,6 +109,11 @@ fn start_error(core: &Core, e: std::io::Error) -> String {
     )
 }
 
+/// The line that names the error. After a crash PyInstaller adds its own last line, which says nothing.
+fn last_error(stderr: &str) -> &str {
+    stderr.lines().rev().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("[PYI-")).unwrap_or("no message")
+}
+
 /// Kurzer Befehl mit `--json`: wartet auf das Ende und gibt alle JSON-Zeilen zurück.
 #[tauri::command]
 async fn bench_json(core: State<'_, Core>, args: Vec<String>) -> Result<Vec<Value>, String> {
@@ -126,8 +131,8 @@ async fn bench_json(core: State<'_, Core>, args: Vec<String>) -> Result<Vec<Valu
     }
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
-        let last = stderr.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("");
-        return Err(format!("bench exited with code {:?}: {}", out.status.code(), last));
+        let code = out.status.code().map_or("a signal".to_string(), |c| format!("code {c}"));
+        return Err(format!("The Hokusai core stopped with {code}: {}", last_error(&stderr)));
     }
     Ok(lines)
 }
@@ -351,4 +356,16 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![bench_json, bench_start, bench_send, bench_cancel, set_hf_token, list_runs, open_report, easel_state, app_info])
         .run(tauri::generate_context!())
         .expect("Hokusai could not start");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::last_error;
+
+    #[test]
+    fn error_line_of_a_crash() {
+        let crash = "Traceback (most recent call last):\n  File \"entry.py\", line 60\nPermissionError: [Errno 13] Permission denied\n[PYI-66:ERROR] Failed to execute script 'entry' due to unhandled exception!\n";
+        assert_eq!(last_error(crash), "PermissionError: [Errno 13] Permission denied");
+        assert_eq!(last_error("\n"), "no message");
+    }
 }

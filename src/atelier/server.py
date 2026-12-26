@@ -241,7 +241,7 @@ class LlamaServer:
         if sys.platform == "win32":
             _windows_job_assign(self.proc)
         deadline = t0 + self.startup_timeout_s
-        with httpx.Client(timeout=2.0) as http:
+        with httpx.Client(timeout=2.0, trust_env=False) as http:
             while time.perf_counter() < deadline:
                 if self.proc.poll() is not None:
                     raise self._failure()

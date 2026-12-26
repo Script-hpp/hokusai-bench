@@ -56,7 +56,9 @@ class ChatClient:
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
         self._effort_ok = True  # False once a chat template refused reasoning_effort next to enable_thinking=false
-        self.http = httpx.Client(headers=headers, timeout=httpx.Timeout(timeout_s, connect=10.0))
+        # A model on this PC is never asked through the proxy of the network.
+        local = httpx.URL(self.base_url).host in ("127.0.0.1", "localhost", "::1")
+        self.http = httpx.Client(headers=headers, timeout=httpx.Timeout(timeout_s, connect=10.0), trust_env=not local)
 
     def close(self) -> None:
         self.http.close()
