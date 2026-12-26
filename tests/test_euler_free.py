@@ -225,3 +225,21 @@ def test_a_model_that_dies_takes_no_draft_with_it(st, answers):
     st.client = Dies(*[call("run_bpy", code=BODY), call("run_bpy", code="bpy.data.objects['body'].scale.x = 2"), Completion(content="DONE")][:answers])
     st.run({"op": "make", "text": "Build a ball", "model": "m", "start": "free"})
     assert st.object["versions"][0]["draft"] == min(answers, 2)
+
+
+@real
+def test_round_is_smooth_and_edges_stay_sharp(st):
+    st.client = Script(call("run_bpy", code="bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=1, depth=2, location=(0, 0, 1)); bpy.context.object.name = 'can'"), Completion(content="DONE"))
+    st.run({"op": "make", "text": "Build a can", "model": "m", "start": "free"})
+    vert = st.meshes(st.folder, 1)[0]["vert"]
+    assert len(vert) // 6 == 24 * 4  # each corner has one normal for the round side and one for the lid
+
+
+@real
+def test_a_bend_is_a_bend(st):
+    points = "[(0, 0, 0), (0, 0, 1), (0.5, 0, 1)]"
+    st.client = Script(call("run_bpy", code=f"tube('round', {points}, 0.02, '#ff0000')\ntube('straw', {points}, 0.02, '#ff0000', bend=True)"), Completion(content="DONE"))
+    st.run({"op": "make", "text": "Build a straw", "model": "m", "start": "free"})
+    out = {m["name"]: m["vert"] for m in st.meshes(st.folder, 1)}
+    left = {n: min(v[i] for i in range(0, len(v), 6)) for n, v in out.items()}
+    assert left["straw"] > -0.021 and left["round"] < -0.03  # the round one swings out before the corner

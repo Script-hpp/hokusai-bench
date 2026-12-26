@@ -437,8 +437,15 @@ def paint(obj, color):
     return mat
 
 
-def tube(name, points, radius, color=None):
-    """For code of a model (free.py): a round tube through these points, as a mesh."""
+def tube(name, points, radius, color=None, bend=False):
+    """For code of a model (free.py): a round tube through these points, as a mesh. bend: straight pieces with clear bends, like a straw or a pipe."""
+    points = [Vector(p) for p in points]
+    if bend:  # each corner becomes a short arc of its own
+        soft = [points[0]]
+        for a, p, b in zip(points, points[1:], points[2:]):
+            into, out = (a - p) * min(.45, 3 * radius / max((a - p).length, 1e-6)), (b - p) * min(.45, 3 * radius / max((b - p).length, 1e-6))
+            soft += [p + into * (1 - t) ** 2 + out * t ** 2 for t in (0, .25, .5, .75, 1)]
+        points = [*soft, points[-1]]
     if name in bpy.data.objects:  # the model builds this part again
         bpy.data.objects.remove(bpy.data.objects[name], do_unlink=True)
     curve = bpy.data.curves.new(name, "CURVE")
@@ -446,7 +453,7 @@ def tube(name, points, radius, color=None):
     line = curve.splines.new("BEZIER")
     line.bezier_points.add(len(points) - 1)
     for p, at in zip(line.bezier_points, points):
-        p.co, p.handle_left_type, p.handle_right_type = at, "AUTO", "AUTO"
+        p.co, p.handle_left_type, p.handle_right_type = at, *["VECTOR" if bend else "AUTO"] * 2
     raw = bpy.data.objects.new(name, curve)
     bpy.context.collection.objects.link(raw)
     mesh = bpy.data.meshes.new_from_object(raw.evaluated_get(bpy.context.evaluated_depsgraph_get()))

@@ -28,7 +28,8 @@ MOST = 200_000  # triangles, more is too much for a game asset and for the view 
 RULES = ("You write Python code with bpy (Blender 5, background mode). Units are metres, the ground is z = 0, the front faces -y, up is +z.\n"
          "- Every part is an object of its own with a short English name, for example body, left_ear, door. Never keep names like Cube.001.\n"
          "- Two helpers exist already. Call them, never define them yourself: paint(obj, '#rrggbb') gives an object its colour, "
-         "tube(name, [(x, y, z), ...], radius, '#rrggbb') makes handles, straws, stems and cables.\n"
+         "tube(name, [(x, y, z), ...], radius, '#rrggbb') makes round curves such as handles, stems and cables. "
+         "With bend=True the pieces stay straight and the corners are clear, for straws and pipes.\n"
          "- Every part gets a colour. No image files, no texture nodes.\n"
          "- Nothing is transparent. A glass or a window is a solid light colour, so what is inside must reach above the rim or show in an opening.\n"
          "- No camera, no lights, no ground plane: they are added for you.\n"
@@ -56,6 +57,11 @@ for mat in bpy.data.materials:  # a colour that was set only for the viewport co
     plain = lambda c: all(abs(x - .8) < .001 for x in c[:3])
     if n and not n.inputs["Base Color"].links and plain(n.inputs["Base Color"].default_value) and not plain(mat.diffuse_color):
         n.inputs["Base Color"].default_value = mat.diffuse_color
+for o in bpy.context.scene.objects:  # round things look round and edges stay sharp, unless the model already chose the shading itself
+    if o.type == "MESH" and len(o.data.polygons) > 6 and not any(f.use_smooth for f in o.data.polygons):
+        o.data.polygons.foreach_set("use_smooth", [True] * len(o.data.polygons))
+        o.data.set_sharp_from_angle(angle=0.6)
+bpy.context.view_layer.update()
 dg = bpy.context.evaluated_depsgraph_get()
 found, tris = [], 0
 for o in bpy.context.scene.objects:

@@ -30,10 +30,22 @@ Ein Lauf mit Qwen3.6 35B (UD-IQ3_XXS) am 2026-12-26 brachte zuerst kein Objekt: 
 - Variablen bleiben zwischen den Läufen erhalten.
 - Ein Objekt, das schon in der Sammlung ist, bricht den Code nicht mehr ab.
 - Farben, die nur für die Vorschau gesetzt sind, gelten auch im Export.
+- Runde Flächen werden geglättet, Kanten über 34 Grad bleiben scharf. Hat das Modell selbst geglättet, bleibt seine Wahl.
 
-## Erster Lauf mit einem echten Modell
+## Läufe mit echten Modellen
 
-2026-12-26, Qwen3.6 35B A3B UD-IQ3_XXS mit Bildern auf dem Heim-PC (GTX 1660 Super, 16 GB RAM), Blender auf dem Laptop. Auftrag „Build a smoothie“, danach „make the straw green“. Ein Objekt, ein Lauf mit allen Hilfen.
+Beide am 2026-12-26, je ein Objekt, nach Augenschein beurteilt.
+
+### Qwen4 35B A3B UD-IQ2_S, mit Bildern, auf dem Laptop
+
+- **Ablauf:** Freies Bauen wurde von selbst gewählt. 12 Entwürfe in 5:18 min, kein Code-Fehler, nichts schwebt. Der erste Entwurf stand nach 36 s. „make the straw green“ dauerte 11 s und traf nur den Strohhalm.
+- **Ergebnis:** ab Entwurf 1 klar ein Smoothie: Becher, Deckel, Strohhalm, Erdbeere.
+- **Schwächen:** Viele Entwürfe drehten sich nur um den Knick im Strohhalm, weil `tube` jede Ecke rundete. Dafür gibt es jetzt `bend=True`. Rundungen waren eckig, sie werden jetzt geglättet. Beides lief noch nicht mit einem echten Modell.
+- **Falsche Wahl:** Das Modell nahm Entwurf 12. Dort liegen Deckel und Schaum genau aufeinander und flackern. Entwurf 11 war besser.
+
+### Qwen3.6 35B
+
+Qwen3.6 35B A3B UD-IQ3_XXS mit Bildern auf dem Heim-PC (GTX 1660 Super, 16 GB RAM), Blender auf dem Laptop. Auftrag „Build a smoothie“, danach „make the straw green“. Ein Objekt, ein Lauf mit allen Hilfen.
 
 - **Ablauf:** 6 Entwürfe in 7:24 min, keiner mit schwebenden Teilen, ein Code-Lauf mit Fehler. Die Änderung traf nur den Strohhalm.
 - **Ergebnis:** schwach. Ein niedriger, deckender Zylinder mit Strohhalm und Kirsche, nicht als Smoothie zu erkennen. Vom ersten bis zum sechsten Entwurf wurde es kaum besser.
@@ -47,6 +59,8 @@ Ein Lauf mit Qwen3.6 35B (UD-IQ3_XXS) am 2026-12-26 brachte zuerst kein Objekt: 
 
 ## Offen
 
-- Lauf mit Qwen4 35B im Studio-Code, und einmal durch die echte App.
+- Ein Lauf durch die echte App.
+- Messen, ob zwei Flächen genau aufeinander liegen. Sie flackern, und das Modell übersieht es.
+- Früher aufhören, wenn neue Entwürfe nichts mehr bringen.
 - Sperre für Blender unter Windows und macOS.
 - Blender des Nutzers über MCP.
