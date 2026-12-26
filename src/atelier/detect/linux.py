@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -35,7 +36,7 @@ def hardware() -> dict[str, Any]:
         gpus.append({
             "card": card.name,
             "vendor": {"0x8086": "Intel", "0x10de": "NVIDIA", "0x1002": "AMD"}.get(vendor or "", vendor),
-            "driver": Path(dev / "driver").resolve().name if (dev / "driver").exists() else None,
+            "driver": Path(dev / "driver").resolve().name if os.path.exists(dev / "driver") else None,
             "vram_total_mb": int(total) // 2**20 if total and total.isdigit() else None,
         })
     return {
@@ -82,7 +83,7 @@ def gpu_pool_mb(meminfo: str | None = None) -> int:
     a fixed baseline. That estimate cannot tell the pool from buffers in use.
     """
     if meminfo is None:
-        if not Path("/sys/module/ttm").exists():
+        if not os.path.exists("/sys/module/ttm"):  # not Path.exists(): it raises in a sandbox that hides /sys/module
             return 0
         meminfo = _read("/proc/meminfo") or ""
     v = {k: int(n) for k, n in re.findall(r"^(\w+):\s*(\d+)", meminfo, re.M)}

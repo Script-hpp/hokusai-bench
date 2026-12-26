@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import sys
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -136,10 +137,17 @@ def load_config(explicit: str | None = None) -> dict[str, Any]:
     cfg = copy.deepcopy(DEFAULTS)
     paths = [Path(explicit)] if explicit else config_paths()
     for path in paths:
-        if path.is_file():
-            with open(path, "rb") as fh:
-                cfg = deep_merge(cfg, tomllib.load(fh))
-            cfg["_source"] = str(path)
+        try:
+            if not path.is_file():
+                continue
+            text = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            if explicit:
+                raise
+            print(f"bench.toml: {exc}", file=sys.stderr)  # a folder without access: go on with the defaults
+            continue
+        cfg = deep_merge(cfg, tomllib.loads(text))
+        cfg["_source"] = str(path)
     return cfg
 
 

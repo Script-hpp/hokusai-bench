@@ -1,5 +1,7 @@
+# Hokusai Lab
+
 <p align="center">
-  <b>Hokusai Lab: find the best local LLM for your PC, and work with it right away.</b>
+  <b>Find the best local LLM for your PC, and work with it right away.</b>
 </p>
 
 <p align="center">

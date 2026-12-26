@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import platform
 import re
 import shutil
@@ -11,7 +12,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import httpx
 
@@ -52,7 +53,7 @@ def find_binary(name: str, dirs: list[str]) -> str | None:
     exe = name + (".exe" if sys.platform == "win32" else "")
     for d in dirs:
         cand = expand(d) / exe
-        if cand.is_file():
+        if os.path.isfile(cand):
             return str(cand)
     return shutil.which(name)
 
@@ -158,7 +159,7 @@ def other_runtimes() -> dict[str, Any]:
         if path:
             ver = _run([path, "--version"], timeout=10).strip().splitlines()
             out[name] = {"path": path, "version": ver[-1] if ver else None}
-    if "lmstudio" not in out and (Path.home() / ".lmstudio").is_dir():
+    if "lmstudio" not in out and os.path.isdir(Path.home() / ".lmstudio"):
         out["lmstudio"] = {"path": None, "version": None}
     return out
 
@@ -169,7 +170,7 @@ def probe_servers(cfg: dict) -> list[dict[str, Any]]:
     for p in cfg["ports"].get("extra", []):
         ports.setdefault(f"port-{p}", int(p))
     found = []
-    with httpx.Client(timeout=1.5) as http:
+    with httpx.Client(timeout=1.5, trust_env=False) as http:  # localhost never goes through a proxy
         for kind, port in ports.items():
             base = f"http://127.0.0.1:{port}"
             try:
@@ -225,29 +226,43 @@ def model_dirs(cfg: dict) -> list[Path]:
 
 def detect(cfg: dict, offline: bool = False) -> dict[str, Any]:
     t0 = time.perf_counter()
-    hw = system.hardware()
-    llama = llama_cpp(cfg)
+    failed: dict[str, str] = {}
+
+    def part(name: str, look: Callable[[], Any], empty: Any) -> Any:
+        """One part that fails (sandbox, odd driver) must not take the whole profile with it."""
+        try:
+            return look()
+        except Exception as exc:  # noqa: BLE001
+            failed[name] = type(exc).__name__  # the text may hold paths, and the profile is exported
+            print(f"detect, {name}: {type(exc).__name__}: {exc}", file=sys.stderr)
+            return empty
+
+    hw = part("hardware", system.hardware, {})
+    llama = part("llama_cpp", lambda: llama_cpp(cfg), None)
     extra = [expand(d) for d in cfg["paths"].get("ollama_dirs") or []]
     # Offline: no `ollama` subprocess (it talks to its local server, but stay strict).
-    models, problems = gguf.find_models(model_dirs(cfg), gguf.ollama_dirs(extra), ollama_cli=not offline)
+    models, problems = part("models", lambda: gguf.find_models(model_dirs(cfg), gguf.ollama_dirs(extra),
+                                                                ollama_cli=not offline), ([], []))
     profile = {
-        "memory": memory(),
+        "memory": part("memory", memory, {"ram_total_mb": None, "ram_available_mb": None, "gpus": [], "unified": True}),
         "schema": 1,
         "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "os": {"system": platform.system(), "release": platform.release(),
                "python": platform.python_version()},
         "hardware": hw,
-        "power": system.power(),
-        "load": system.load_sample(1.0),
+        "power": part("power", system.power, {"on_ac_power": None, "battery": None, "power_profile": None}),
+        "load": part("load", lambda: system.load_sample(1.0), {"cpu_busy_percent": None, "net_rx_mbit": None}),
         "llama_cpp": llama,
-        "runtimes": other_runtimes(),
-        "servers": probe_servers(cfg),
+        "runtimes": part("runtimes", other_runtimes, {}),
+        "servers": part("servers", lambda: probe_servers(cfg), []),
         "models": [m.to_dict() for m in models],
         "model_problems": problems,
-        "agents": agents(offline),
-        "tools": tools(),
+        "agents": part("agents", lambda: agents(offline), {}),
+        "tools": part("tools", tools, {}),
         "offline": offline,
     }
+    if failed:  # named, so that missing values are not taken for measured ones
+        profile["failed_parts"] = failed
     profile["device_profile_hash"] = device_hash(hw, llama)
     profile["detect_seconds"] = round(time.perf_counter() - t0, 1)
     return profile

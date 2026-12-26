@@ -81,6 +81,8 @@ def show_profile(profile: dict[str, Any]) -> None:
     console.print(mt)
     for p in profile.get("model_problems", []):
         console.print(f"[yellow]Nicht lesbar:[/] {p['path']} ({p['error']})")
+    for name, kind in profile.get("failed_parts", {}).items():
+        console.print(f"[yellow]Nicht erkannt:[/] {name} ({kind})")
     console.print(f"[dim]Erkennung in {profile['detect_seconds']} s · Geräte-Hash {profile['device_profile_hash']}[/]")
 
 

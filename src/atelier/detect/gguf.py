@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import struct
 from dataclasses import asdict, dataclass, field
@@ -292,7 +293,6 @@ OLLAMA_PROJECTOR = "application/vnd.ollama.image.projector"
 
 def ollama_dirs(extra: list[Path] | None = None) -> list[Path]:
     """Where Ollama keeps its models: $OLLAMA_MODELS, the user folder, the Linux service folders."""
-    import os
     dirs = list(extra or [])
     if os.environ.get("OLLAMA_MODELS"):
         dirs.append(Path(os.environ["OLLAMA_MODELS"]).expanduser())
@@ -394,7 +394,7 @@ def find_models(dirs: list[Path], ollama: list[Path] | None = None,
     problems: list[dict[str, str]] = []
     seen: set[Path] = set()
     for base in dirs:
-        if not base.is_dir():
+        if not os.path.isdir(base):
             continue
         for path in sorted(base.rglob("*.gguf")):
             real = path.resolve()
