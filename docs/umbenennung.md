@@ -4,17 +4,18 @@ Entscheidung vom 2026-12-26: Das Produkt heißt **Hokusai Lab**, im Fließtext k
 
 ## Repository
 
-Es gibt **kein neues Repository**. Das Projekt bleibt in `Script-hpp/hokusai-bench`.
+Kein neues Repository: Das bestehende wird von `Script-hpp/hokusai-bench` in `Script-hpp/hokusai-lab` umbenannt. Sterne, Forks, Issues, Pull Requests und Releases bleiben dabei erhalten, alte Links und `git`-Adressen leitet GitHub weiter. Unter dem alten Namen darf danach kein anderes Repository entstehen, sonst endet die Weiterleitung.
 
-Falls dieses Repository später selbst einen neuen Namen bekommt, nimmt der Updater auch Dateien von `Script-hpp/hokusai-lab` an. Eine Version mit dieser Änderung muss vorher veröffentlicht sein: Ältere Versionen lehnen Dateien unter dem neuen Namen ab und müssen einmal von Hand geladen werden. Unter dem alten Namen darf dann kein anderes Repository entstehen, sonst endet die Weiterleitung von GitHub.
+Der Updater prüft die Adresse der Dateien selbst. Versionen bis 1.5.0 kennen nur den alten Namen und lehnen Dateien unter dem neuen ab; wer sie dann noch hat, lädt einmal von Hand. Darum kommt zuerst eine Version heraus, die beide Namen kennt.
 
 ## Reihenfolge
 
 1. **Texte (erledigt im Code):** Fenstertitel, Bericht, `--version`, README und Release-Titel.
-2. **Veröffentlichen.**
-3. **Name im Installer** (`productName`): betrifft Installationsordner, Startmenü und Paketnamen. Vorher prüfen, dass die neue App die alte ersetzt und nicht daneben liegt. Der feste Pfad `/usr/lib/Hokusai Bench` in `lib.rs` und `packaging/hokusai` ändert sich mit.
+2. **Veröffentlichen** und ein paar Tage Zeit zum Aktualisieren lassen.
+3. **Repository umbenennen**, danach `REPO` in `update.py`, Links in README und Doku anpassen.
+4. **Name im Installer** (`productName`): betrifft Installationsordner, Startmenü und Paketnamen. Vorher prüfen, dass die neue App die alte ersetzt und nicht daneben liegt. Der feste Pfad `/usr/lib/Hokusai Bench` in `lib.rs` und `packaging/hokusai` ändert sich mit.
 
-Vor Schritt 3: DPMA und EUIPO von Hand prüfen (Klassen 9 und 42). „Hokusai“ allein nutzen schon andere: Hokusai Audio Editor (iPhone, iPad, Mac), hokusai.ai (Tests für MCP-Server), artsy/hokusai (Docker, PyPI). Der Zusatz „Lab“ allein schützt nicht vor einer Marke „Hokusai“ für Software.
+Vor Schritt 4: DPMA und EUIPO von Hand prüfen (Klassen 9 und 42). „Hokusai“ allein nutzen schon andere: Hokusai Audio Editor (iPhone, iPad, Mac), hokusai.ai (Tests für MCP-Server), artsy/hokusai (Docker, PyPI). Der Zusatz „Lab“ allein schützt nicht vor einer Marke „Hokusai“ für Software.
 
 ## Was bleibt
 
