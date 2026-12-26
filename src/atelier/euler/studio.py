@@ -415,6 +415,8 @@ class Studio:
                 job.work(order, free.CHANGE_STEPS, free.CHANGE_LIMIT)
             else:
                 job.work(free.MAKE.format(wish=text, check=check), free.STEPS, free.LIMIT)
+                if not job.drafts and (m := free.measure(self.blender)) and m["parts"]:  # no run ended without an error: what stands there is better than nothing
+                    job.draft([*free.faults(m), "unfinished"])
             if not job.drafts:
                 raise Refused(tr("Daraus wurde kein Objekt. Versuch es mit anderen Worten.", "That did not become an object. Try other words."))
             # After a change the newest draft counts: the model repairs one thing there, it does not try something else.

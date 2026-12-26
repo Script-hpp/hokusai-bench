@@ -411,6 +411,56 @@ def tool(name, a):
     raise ValueError(f"unbekanntes Werkzeug {name}")
 
 
+SCOPE = {}  # names that code of a model keeps from one call to the next
+LEFT = "left_over_"
+
+
+def link_once(objects, obj):
+    """bpy.ops already links what it adds. Models link it again, and Blender stops the whole script for that."""
+    if obj.name.startswith(LEFT):
+        obj.name = obj.name[len(LEFT):]
+    if objects.get(obj.name) != obj:
+        objects.link(obj)
+
+
+def paint(obj, color):
+    """For code of a model (free.py): one material with this colour, "#rrggbb" or 3 to 4 numbers from 0 to 1."""
+    if isinstance(color, str):
+        color = [(c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4) for c in (int(color.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4))]
+    mat = bpy.data.materials.new(obj.name)
+    mat.use_nodes = True
+    color = (*list(color)[:3], 1)
+    next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = color
+    mat.diffuse_color = color
+    obj.data.materials.clear()
+    obj.data.materials.append(mat)
+    return mat
+
+
+def tube(name, points, radius, color=None):
+    """For code of a model (free.py): a round tube through these points, as a mesh."""
+    if name in bpy.data.objects:  # the model builds this part again
+        bpy.data.objects.remove(bpy.data.objects[name], do_unlink=True)
+    curve = bpy.data.curves.new(name, "CURVE")
+    curve.dimensions, curve.bevel_depth, curve.use_fill_caps = "3D", radius, True
+    line = curve.splines.new("BEZIER")
+    line.bezier_points.add(len(points) - 1)
+    for p, at in zip(line.bezier_points, points):
+        p.co, p.handle_left_type, p.handle_right_type = at, "AUTO", "AUTO"
+    raw = bpy.data.objects.new(name, curve)
+    bpy.context.collection.objects.link(raw)
+    mesh = bpy.data.meshes.new_from_object(raw.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(raw, do_unlink=True)
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    for f in mesh.polygons:
+        f.use_smooth = True
+    bpy.context.view_layer.objects.active = obj
+    if color is not None:
+        paint(obj, color)
+    return obj
+
+
 def render(path, size=512, view="iso"):
     scene = bpy.context.scene
     objs = [o for o in scene.objects if o.type in ("MESH", "CURVE", "SURFACE", "FONT", "META") and not o.hide_render]
@@ -468,7 +518,11 @@ def main():
             if op == "exec":
                 buf = io.StringIO()
                 with contextlib.redirect_stdout(buf):
-                    exec(compile(cmd["code"], "<modell>", "exec"), {"bpy": bpy, "math": math, "Vector": Vector})
+                    scope = SCOPE if cmd.get("keep") else {}
+                    scope.update(bpy=bpy, math=math, Vector=Vector, paint=paint, tube=tube, link_once=link_once)
+                    for o in [o for o in bpy.data.objects if cmd.get("keep") and not o.users_scene and not o.name.startswith(LEFT)]:
+                        o.name = LEFT + o.name  # of a run that failed: a new part gets its name, not name.001
+                    exec(compile(cmd["code"], "<modell>", "exec"), scope)
                 bpy.context.view_layer.update()
                 reply({"ok": True, "stdout": buf.getvalue()[0 if cmd.get("all") else -2000:]})
             elif op == "tool":
@@ -484,7 +538,8 @@ def main():
                 reply({"error": f"unbekannte op {op}"})
         except (Exception, SystemExit) as exc:  # noqa: BLE001 - every model error goes back as text
             tb = traceback.format_exc().splitlines()
-            reply({"error": f"{type(exc).__name__}: {exc}", "trace": tb[-4:]})
+            at = [f.lineno for f in traceback.extract_tb(exc.__traceback__) if f.filename == "<modell>"] or [exc.lineno if isinstance(exc, SyntaxError) else None]
+            reply({"error": f"{type(exc).__name__}: {exc}", "trace": tb[-4:], "lines": [n for n in at if n]})
 
 
 main()

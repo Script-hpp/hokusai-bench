@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 
+import httpx
 import pytest
 
 from atelier.client import Completion
@@ -169,3 +170,58 @@ def test_the_model_chooses_among_the_drafts_it_sees(st):
     assert st.object["versions"][0]["draft"] == 1
     assert [c["type"] for c in st.client.asked[2][-1]["content"]] == ["image_url", "image_url", "text"]
     assert sum(c["type"] == "image_url" for c in st.client.asked[4][0]["content"]) == 4
+
+
+@real
+def test_helpers_colours_and_the_line_of_an_error(st):
+    code = "bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.5))\nbpy.context.object.name = 'box'\nm = bpy.data.materials.new('m'); m.diffuse_color = (1, 0, 0, 1)\nbpy.context.object.data.materials.append(m)\nbpy.ops.object.convert(type='MESH')\n"
+    st.client = Script(call("run_bpy", code=code), call("run_bpy", code="tube('handle', [(0.5, 0, 0.2), (0.8, 0, 0.5), (0.5, 0, 0.8)], 0.05, '#00ff00')"), Completion(content="DONE"))
+    st.run({"op": "make", "text": "Build a mug", "model": "m", "start": "free"})
+    told = st.client.asked[1][-1]["content"]
+    assert "line 5: bpy.ops.object.convert(type='MESH')" in told and "- box: middle" in told
+    assert {m["name"]: m["color"] for m in st.meshes(st.folder, 1)} == {"box": "#ff0000", "handle": "#00ff00"}
+    assert st.object["versions"][0]["drafts"] == [{"n": 1, "faults": 0}]
+
+
+@real
+def test_half_an_object_is_better_than_nothing(st, monkeypatch):
+    monkeypatch.setattr(free, "STEPS", 1)
+    st.client = Script(call("run_bpy", code=BODY + "1/0"))
+    st.run({"op": "make", "text": "Build a ball", "model": "m", "start": "free"})
+    assert st.object["versions"][0]["drafts"] == [{"n": 1, "faults": 1}]
+
+
+@real
+def test_linked_twice_is_no_error_and_names_stay(st):
+    st.client = Script(call("run_bpy", code=BODY + "ball = bpy.context.object\nbpy.context.collection.objects.link(ball)\nbpy.data.collections.new('x').objects.link(ball)"),
+                       call("run_bpy", code="ball.scale.x = 1.2\nme = bpy.data.objects.new('copy', ball.data.copy())\nbpy.context.scene.collection.objects.link(me)\nme.location.z = 0.6"), Completion(content="DONE"))
+    st.run({"op": "make", "text": "Build a ball", "model": "m", "start": "free"})
+    assert "error" not in str(st.client.asked[-1]) and {m["name"] for m in st.meshes(st.folder, 1)} == {"body", "copy"}
+
+
+def test_own_helpers_go_and_the_lines_stay():
+    code = "import bpy\ndef paint(obj, c):\n    broken = (*[1] + [2])\n\n    return 1\n\n# Cup\npaint(o, '#fff000')\ndef tubes(): pass"
+    out = free.ready(code).split("\n")
+    assert out == ["import bpy", "", "", "", "", "", "# Cup", "paint(o, '#fff000')", "def tubes(): pass"]
+
+
+@real
+def test_leftovers_do_not_take_the_name(st):
+    st.client = Script(call("run_bpy", code=BODY + "s = bpy.data.objects.new('straw', bpy.context.object.data.copy())\n1/0"),
+                       call("run_bpy", code="n = bpy.data.objects.new('straw', s.data); n.location.z = 0.5\nbpy.context.collection.objects.link(n)\ntube('hose', [(0, 0, 0), (0, 0, 1)], 0.1)\ntube('hose', [(0, 0, 0), (0, 0, 1)], 0.1)"), Completion(content="DONE"))
+    st.run({"op": "make", "text": "Build a ball", "model": "m", "start": "free"})
+    assert {m["name"] for m in st.meshes(st.folder, 1)} == {"body", "straw", "hose"}
+
+
+@real
+@pytest.mark.parametrize("answers", [1, 3])
+def test_a_model_that_dies_takes_no_draft_with_it(st, answers):
+    class Dies(Script):
+        def chat(self, msgs, **k):
+            if not self.answers:
+                raise httpx.RemoteProtocolError("gone")
+            return super().chat(msgs, **k)
+    st.sees = True
+    st.client = Dies(*[call("run_bpy", code=BODY), call("run_bpy", code="bpy.data.objects['body'].scale.x = 2"), Completion(content="DONE")][:answers])
+    st.run({"op": "make", "text": "Build a ball", "model": "m", "start": "free"})
+    assert st.object["versions"][0]["draft"] == min(answers, 2)

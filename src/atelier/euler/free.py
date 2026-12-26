@@ -16,25 +16,30 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+import httpx
+
 from atelier.client import ChatError, ChatTimeout
 from atelier.euler.blender import BlenderError, fetch
 
 CTX = 24576
-STEPS, LIMIT = 10, 420  # answers of the model, seconds
-CHANGE_STEPS, CHANGE_LIMIT = 5, 240
+STEPS, LIMIT = 24, 420  # answers of the model, seconds: the time is the real limit, a repaired line costs little of it
+CHANGE_STEPS, CHANGE_LIMIT = 12, 240
 MOST = 200_000  # triangles, more is too much for a game asset and for the view in the app
 RULES = ("You write Python code with bpy (Blender 5, background mode). Units are metres, the ground is z = 0, the front faces -y, up is +z.\n"
          "- Every part is an object of its own with a short English name, for example body, left_ear, door. Never keep names like Cube.001.\n"
-         "- Every part has a material with a plain Principled BSDF base colour. No image files, no texture nodes.\n"
+         "- Two helpers exist already. Call them, never define them yourself: paint(obj, '#rrggbb') gives an object its colour, "
+         "tube(name, [(x, y, z), ...], radius, '#rrggbb') makes handles, straws, stems and cables.\n"
+         "- Every part gets a colour. No image files, no texture nodes.\n"
+         "- Nothing is transparent. A glass or a window is a solid light colour, so what is inside must reach above the rim or show in an opening.\n"
          "- No camera, no lights, no ground plane: they are added for you.\n"
          "- Every part touches another one or the ground. Nothing floats.\n"
-         "- Use what fits: primitives, bmesh, curves with bevel, modifiers (bevel, subdivision, solidify, boolean, array, mirror).\n"
+         "- Use what fits: primitives, bmesh, tube, modifiers (bevel, subdivision, solidify, boolean, array, mirror).\n"
          "- Put a short comment before each part that says what it is.\n")
 MAKE = "{wish}\n\nBuild it in Blender as a clean, stylised 3D game asset that everybody recognises at once. The scene starts empty.\n" + RULES + "Build with run_bpy, check with {check}, repair what is wrong, and answer DONE when it is good."
 CHANGE = ("A 3D object is open in Blender: {title}. The user wants a change: {wish}\n\nThe object now:\n{scene}\n\n" + RULES +
           "The scene stays as it is, so change only what the user asked for and leave everything else alone. Do not build the object again and do not clear the scene. "
           "Work with run_bpy, check with {check}, and answer DONE when the change is done.")
-RUN = {"type": "function", "function": {"name": "run_bpy", "description": "Run Python code in Blender. The scene stays between calls. Returns prints, errors and a measurement of the scene.",
+RUN = {"type": "function", "function": {"name": "run_bpy", "description": "Run Python code in Blender. The scene and your variables stay between calls. Returns prints, errors and a measurement of the scene.",
        "parameters": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}}}
 LOOK = {"type": "function", "function": {"name": "look", "description": "Two pictures of the scene: from the side above, and from the front.",
         "parameters": {"type": "object", "properties": {}}}}
@@ -46,6 +51,11 @@ BEST = "These are drafts of the same order: {wish}\nWhich one shows it best: sha
 MEASURE = r'''
 import json
 from mathutils.bvhtree import BVHTree
+for mat in bpy.data.materials:  # a colour that was set only for the viewport counts for the export too
+    n = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None) if mat.node_tree else None
+    plain = lambda c: all(abs(x - .8) < .001 for x in c[:3])
+    if n and not n.inputs["Base Color"].links and plain(n.inputs["Base Color"].default_value) and not plain(mat.diffuse_color):
+        n.inputs["Base Color"].default_value = mat.diffuse_color
 dg = bpy.context.evaluated_depsgraph_get()
 found, tris = [], 0
 for o in bpy.context.scene.objects:
@@ -143,6 +153,15 @@ n.inputs["Base Color"].default_value = [*(line(int(D["color"][i:i + 2], 16) / 25
 if o.material_slots: o.material_slots[0].link = "OBJECT"; o.material_slots[0].material = m
 else: o.data.materials.append(m)
 '''
+
+
+LINK = re.compile(r"([\w.]+(?:\[[^\]\n]*\])?\.objects)\.link\(")
+OWN = re.compile(r"^def (?:paint|tube)\(.*(?:\n(?:[ \t].*|[ \t]*(?=\n)))*", re.M)
+
+
+def ready(code: str) -> str:
+    """Code of a model as it runs. Its own versions of our helpers go (they were wrong most of the time), the line numbers stay."""
+    return LINK.sub(r"link_once(\1, ", OWN.sub(lambda m: "\n" * m[0].count("\n"), code))
 
 
 def coded(code: str, data: dict) -> str:
@@ -245,12 +264,15 @@ class Free:
             return "The call was not complete. Write shorter code."
         self.tell("status", phase="run")
         try:
-            r = self.o.blender.call({"op": "exec", "code": code}, timeout=90)
+            r = self.o.blender.call({"op": "exec", "code": ready(code), "keep": True}, timeout=90)
         except BlenderError:  # too much work, or Blender crashed: go on from the newest draft
             self.o.locked_blender(self.folder / f"d{self.drafts[-1]['n']}.blend" if self.drafts else self.start)
             return "error: Blender stopped, the code was too heavy or crashed it. The scene is back at the state before. Use simpler geometry."
         if "error" in r:
-            return "error: " + r["error"] + "\n" + "\n".join(r.get("trace") or [])[-600:]
+            text = code.splitlines()
+            where = [f"line {n}: {text[n - 1].strip()[:160]}" for n in r.get("lines") or [] if n <= len(text)]
+            return "\n".join([f"error: {r['error']}", *where, "Everything before that line ran, and its objects are in the scene now:", listing(measure(self.o.blender)),
+                              "Go on from there: send only the corrected line and what comes after it."])
         m = measure(self.o.blender)
         bad = faults(m)
         if m and m["parts"] and m["tris"] <= MOST:
@@ -284,7 +306,7 @@ class Free:
                 c = o.client.chat(msgs, tools=tools, max_tokens=7000, temperature=0.6, seed=int(time.time()) % 1_000_000, reasoning="off", deadline=end + 60, on_piece=on_piece)
             except Enough:
                 return
-            except ChatTimeout:
+            except (ChatTimeout, httpx.HTTPError):  # too slow, or the model is gone: the drafts stay
                 if self.drafts:
                     return
                 raise
@@ -341,7 +363,7 @@ class Free:
             c = self.o.client.chat([{"role": "user", "content": content}], max_tokens=200, temperature=0, seed=42, reasoning="off", deadline=time.perf_counter() + 90,
                                    response_format={"type": "json_schema", "json_schema": {"name": "best", "strict": True, "schema": schema}})
             return int(json.loads(c.content)["best"])
-        except (ChatError, TimeoutError, ValueError, KeyError):
+        except (ChatError, TimeoutError, httpx.HTTPError, ValueError, KeyError):
             return good[-1]["n"]
 
 
