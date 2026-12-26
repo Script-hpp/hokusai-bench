@@ -485,7 +485,7 @@ def render(runs: list[dict[str, Any]], cfg: dict[str, Any], alt_href: str | None
 
     out: list[str] = [f"<!DOCTYPE html><html lang='{lang()}'><head><meta charset='utf-8'>",
                       "<meta name='viewport' content='width=device-width,initial-scale=1'>",
-                      f"<title>Hokusai Bench – {'Vernissage' if not multi_device else t('Galerie')}</title>",
+                      f"<title>Hokusai – {'Vernissage' if not multi_device else t('Galerie')}</title>",
                       f"<style>{CSS}</style></head><body>"]
     if alt_href:
         other = "English" if lang() == "de" else "Deutsch"
@@ -720,7 +720,7 @@ def render(runs: list[dict[str, Any]], cfg: dict[str, Any], alt_href: str | None
         out.append("</tbody></table>")
         tv = sorted({(r["task_id"], r["task_version"], r["task_hash"]) for r in run["rows"]})
         out.append("<p class='hint'>" + t("Aufträge: ") + ", ".join(f"{escape(tid)} v{v} <code>{h}</code>" for tid, v, h in tv) + "</p>")
-    out.append("</section></details><footer>" + t("Hokusai Bench · erzeugt ohne Internet · Rohdaten in runs.jsonl")
+    out.append("</section></details><footer>" + t("Hokusai · erzeugt ohne Internet · Rohdaten in runs.jsonl")
                + "</footer></body></html>")
     return "".join(out)
 

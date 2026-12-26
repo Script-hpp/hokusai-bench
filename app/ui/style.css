@@ -1,4 +1,4 @@
-/* Hokusai Bench app. One set of tokens per theme; every color goes through a token. */
+/* Hokusai app. One set of tokens per theme; every color goes through a token. */
 :root {
   --bg: #ffffff;
   --surface: #ffffff;

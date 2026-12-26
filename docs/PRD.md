@@ -12,7 +12,7 @@ Atelier (Arbeitstitel) ist eine Werkstatt mit Galerie für KI-Modelle: Lokale Mo
 
 ## Zweck und Rahmen (Stand 2026-12-05)
 
-- **Wozu:** Hokusai Bench misst, wie gut lokale Modelle (und später mitgebrachte Agenten) auf einem PC laufen und Aufträge lösen. Langfristig soll es helfen, **Assets für eigene Spiele** zu erzeugen. Wie diese Asset-Erzeugung aussehen wird, ist noch offen.
+- **Wozu:** Hokusai misst, wie gut lokale Modelle (und später mitgebrachte Agenten) auf einem PC laufen und Aufträge lösen. Langfristig soll es helfen, **Assets für eigene Spiele** zu erzeugen. Wie diese Asset-Erzeugung aussehen wird, ist noch offen.
 - **Uni:** Das Projekt läuft parallel zum ersten Semester. Dort geht es um Projektmanagement und Projektplanung, nicht um dieses Werkzeug. Es gibt keine Abgabe, keinen Termin und keine Vorgabe, die von Atelier abhängt. Atelier entsteht aus Spaß und Interesse.
 - **Assets im Uni-Projekt (2026-12-05, noch unsicher):** Ob eigene Assets zum Semesterprojekt gehören, ist offen; die Vorbereitung lohnt sich trotzdem. Falls ja, gilt: Assets dürfen nur von **lokalen** Modellen stammen, keine Cloud-KI, und es muss **nachweisbar** sein, dass sie aus unseren eigenen Aufträgen (Prompts) kommen. Daraus folgt ein Herkunftsnachweis pro Asset (offene Frage unten).
 - **Kein festes Spiel:** Es steht nicht fest, welches Spiel entsteht. Die Monster-Aufträge und das Bestiarium im Stil von Monster-Sammelspielen sind ein Experiment, keine Entscheidung für ein solches Spiel.
@@ -328,7 +328,7 @@ Ein Meilenstein gilt erst als erreicht, wenn sein Prüfpunkt auf echter Hardware
 
 ### Offene Fragen
 
-- [x] Name: **Hokusai Bench** (2026-12-04), Paket und CLI `hokusai-bench`; „Hokusai“ allein ist als Software-Name belegt. Offen: Markenregister von Hand prüfen, Domain sichern, dann umbenennen.
+- [x] Name: **Hokusai** (2026-12-26, siehe [umbenennung.md](umbenennung.md)); vorher **Hokusai Bench** (2026-12-04), Paket und CLI `hokusai-bench`; „Hokusai“ allein ist als Software-Name belegt. Offen: Markenregister von Hand prüfen, Domain sichern, dann umbenennen.
 - [x] Server der Rangliste: eigener Coolify-Server des Projekt-Owners.
 - [ ] Online-Rangliste: Standort (EU?), Domain, Backups, Datenschutzerklärung.
 - [ ] Welche Agenten unterstützt BYOA zuerst? Vorschlag: Claude Code, dann Codex CLI, Gemini CLI, opencode.

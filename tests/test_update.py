@@ -19,9 +19,9 @@ def home(tmp_path, monkeypatch):
     return tmp_path
 
 
-def release(version, data=b"new app", sha=None):
+def release(version, data=b"new app", sha=None, files=U.FILES[0]):
     name = f"Hokusai.Bench_{version}_amd64.AppImage"
-    return {"version": version, "url": "u", "files": [{"name": name, "url": f"{U.FILES}v{version}/{name}", "size": len(data), "sha256": sha or hashlib.sha256(data).hexdigest()}]}
+    return {"version": version, "url": "u", "files": [{"name": name, "url": f"{files}v{version}/{name}", "size": len(data), "sha256": sha or hashlib.sha256(data).hexdigest()}]}
 
 
 def test_once_a_day_and_only_newer(home, monkeypatch):
@@ -49,8 +49,12 @@ def test_replaces_the_app_only_with_the_right_file(home, monkeypatch):
     assert app.read_bytes() == b"old app" and not list((home / "updates").iterdir())
     monkeypatch.setattr(U, "ask", lambda: release("2.0.0"))
     assert "2.0.0" in U.install() and app.read_bytes() == b"new app" and app.stat().st_mode & 0o100
+    app.write_bytes(b"old app")
+    monkeypatch.setattr(U, "ask", lambda: release("2.0.0", files="https://github.com/Script-hpp/hokusai/releases/download/"))
+    assert "2.0.0" in U.install() and app.read_bytes() == b"new app"  # after the repository has its new name
     bad = release("2.0.0")
-    bad["files"][0]["url"] = "https://example.org/x.AppImage"
     monkeypatch.setattr(U, "ask", lambda: bad)
-    with pytest.raises(U.UpdateError):
-        U.install()
+    for url in ("https://example.org/x.AppImage", "https://github.com/Script-hpp/hokusai-other/releases/download/v2.0.0/x.AppImage"):
+        bad["files"][0]["url"] = url
+        with pytest.raises(U.UpdateError):
+            U.install()

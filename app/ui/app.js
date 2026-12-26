@@ -1,4 +1,4 @@
-// Hokusai Bench app UI. Every action calls the `bench` CLI through the Rust shell.
+// Hokusai app UI. Every action calls the `bench` CLI through the Rust shell.
 "use strict";
 
 const T = window.__TAURI__;
@@ -408,7 +408,7 @@ async function preflight(what, start) {
     $("#prep-free").textContent = free ? `${gbm(free)} of memory free right now.` : "";
   } catch { /* the list is optional */ }
   $("#prep-apps").innerHTML = apps.length
-    ? `<p class="small">These apps use memory or CPU and can lower your numbers. Tick the ones Hokusai Bench may close for you.
+    ? `<p class="small">These apps use memory or CPU and can lower your numbers. Tick the ones Hokusai may close for you.
         They close like with their own close button, so they can still ask you to save.</p>
        <div class="prep-list">${apps.map(a => `<label class="prep-app"><input type="checkbox" value="${esc(a.name)}">
          <span class="name">${esc(a.label || a.name)}</span><span class="muted small">${a.rss_mb >= 1024 ? gbm(a.rss_mb) : a.rss_mb + " MB"}</span></label>`).join("")}</div>

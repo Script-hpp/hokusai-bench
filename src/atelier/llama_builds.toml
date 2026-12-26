@@ -1,4 +1,4 @@
-# Fertige llama.cpp-Builds, die Hokusai Bench selbst herunterlädt (GitHub-Releases von ggml-org).
+# Fertige llama.cpp-Builds, die Hokusai selbst herunterlädt (GitHub-Releases von ggml-org).
 # Version und SHA-256 sind fest: alle PCs messen mit demselben Build. Eine Änderung erhöht `version`.
 # Vulkan läuft auf NVIDIA, AMD und Intel (auch integrierte GPUs) unter Windows und Linux.
 # macOS nutzt Metal (im macOS-Build enthalten). CPU ist der Rückfall ohne passende GPU.
