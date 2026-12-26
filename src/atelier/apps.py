@@ -24,7 +24,7 @@ MIN_MB = 150  # smaller apps hardly change a measurement
 
 PROTECTED = {
     # this app and its engine
-    "hokusai-bench", "hokusai bench", "bench", "atelier", "llama-server", "llama-bench", "python", "python3",
+    "hokusai", "hokusai-lab", "hokusai lab", "hokusai-bench", "hokusai bench", "bench", "atelier", "llama-server", "llama-bench", "python", "python3",
     "msedgewebview2", "webkitwebprocess", "webkitnetworkprocess", "webkitgpuprocess",
     # remote desktop: closing it would cut the user's own connection
     "rustdesk", "anydesk", "teamviewer", "teamviewer_service", "parsecd", "parsec", "mstsc", "vncserver",

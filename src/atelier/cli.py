@@ -1067,9 +1067,9 @@ def cmd_later(name: str, milestone: str):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="bench", description="Hokusai Bench: lokale KI-Modelle und PC-Leistung im Test")
+    p = argparse.ArgumentParser(prog="bench", description="Hokusai Lab: lokale KI-Modelle und PC-Leistung im Test")
     p.add_argument("--config", help="Pfad zu bench.toml")
-    p.add_argument("--version", action="version", version=f"Hokusai Bench {__version__}")
+    p.add_argument("--version", action="version", version=f"Hokusai Lab {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     d = sub.add_parser("detect", help="Hardware, Server, Modelle, Agenten erkennen")

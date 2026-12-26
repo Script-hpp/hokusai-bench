@@ -1,4 +1,4 @@
-# Hokusai Bench logo: 24x24 pixel wave in the style of Hokusai, with a red sun.
+# Hokusai logo: 24x24 pixel wave in the style of Hokusai, with a red sun.
 # Edit the grid, run this, then upscale to 1024 px (NEAREST) and run `npx tauri icon` in app/.
 import sys
 from PIL import Image

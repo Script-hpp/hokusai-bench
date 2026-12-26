@@ -1,4 +1,4 @@
-# Builds the Hokusai Bench installers for Windows, macOS and Linux.
+# Builds the Hokusai Lab installers for Windows, macOS and Linux.
 # Start: push a tag like v0.3.0 (or run it by hand under Actions). Result: a draft release with
 # the installers attached. Each OS builds on its own runner, because the Python core (PyInstaller)
 # and the app (Tauri) can only be built on the system they run on.
@@ -71,7 +71,7 @@ jobs:
           projectPath: app
           args: --config src-tauri/tauri.release.conf.json --bundles ${{ matrix.bundles }}
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-          releaseName: Hokusai Bench ${{ github.ref_name }}
+          releaseName: Hokusai Lab ${{ github.ref_name }}
           releaseDraft: true
           prerelease: true
 

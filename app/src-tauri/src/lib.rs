@@ -1,4 +1,4 @@
-//! Hokusai Bench app: window around the Python core.
+//! Hokusai app: window around the Python core.
 //!
 //! Die App rechnet nichts selbst. Jede Aktion ist ein `bench`-Befehl (dieselbe CLI, die man auch im
 //! Terminal nutzt). Befehle mit `--json` liefern JSON-Zeilen; lange Befehle (Download, Messung)
@@ -103,7 +103,7 @@ fn terminal() -> ! {
 
 fn start_error(core: &Core, e: std::io::Error) -> String {
     format!(
-        "Could not start the Hokusai Bench core ({}): {}. Set its path with ATELIER_BENCH.",
+        "Could not start the Hokusai core ({}): {}. Set its path with ATELIER_BENCH.",
         core.bench.display(),
         e
     )
@@ -350,5 +350,5 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![bench_json, bench_start, bench_send, bench_cancel, set_hf_token, list_runs, open_report, easel_state, app_info])
         .run(tauri::generate_context!())
-        .expect("Hokusai Bench could not start");
+        .expect("Hokusai could not start");
 }

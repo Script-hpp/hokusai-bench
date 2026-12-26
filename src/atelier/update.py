@@ -23,7 +23,7 @@ from atelier.hub import tr
 
 REPO = "Script-hpp/hokusai-bench"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
-FILES = f"https://github.com/{REPO}/releases/download/"
+FILES = tuple(f"https://github.com/{r}/releases/download/" for r in (REPO, "Script-hpp/hokusai-lab"))  # the second is for the day this repository is renamed
 DAY = 86400
 
 

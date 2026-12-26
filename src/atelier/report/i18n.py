@@ -253,7 +253,7 @@ EN = {
     "Fähigkeiten": "Capabilities",
     "Kontext": "Context",
     "Aufträge: ": "Tasks: ",
-    "Hokusai Bench · erzeugt ohne Internet · Rohdaten in runs.jsonl": "Hokusai Bench · made without internet · raw data in runs.jsonl",
+    "Hokusai Lab · erzeugt ohne Internet · Rohdaten in runs.jsonl": "Hokusai Lab · made without internet · raw data in runs.jsonl",
     "{g}/{n} Schichten auf der GPU": "{g}/{n} layers on the GPU",
     "Seitenfehler bei der Arbeit: {n}": "Page faults while working: {n}",
     "Seiten, die während der Aufträge von der SSD nachgeladen wurden (Linux, /proc). Bei Modellen mit "

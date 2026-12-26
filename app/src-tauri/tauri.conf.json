@@ -10,7 +10,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Hokusai Bench",
+        "title": "Hokusai Lab",
         "width": 1180,
         "height": 780,
         "minWidth": 860,

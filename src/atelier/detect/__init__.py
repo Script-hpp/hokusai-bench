@@ -60,7 +60,7 @@ def find_binary(name: str, dirs: list[str]) -> str | None:
 def llama_cpp(cfg: dict) -> dict[str, Any] | None:
     from atelier import llamacpp
 
-    # The pinned build that Hokusai Bench downloads comes first: same build on every PC.
+    # The pinned build that Hokusai downloads comes first: same build on every PC.
     managed = [] if cfg["paths"].get("prefer_own_llama_cpp") else llamacpp.managed_bin_dirs()
     dirs = managed + list(cfg["paths"]["llama_cpp_dirs"])
     server = find_binary("llama-server", dirs)
