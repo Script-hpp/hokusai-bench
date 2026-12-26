@@ -1,5 +1,5 @@
 <p align="center">
-  <b>Hokusai: find the best local LLM for your PC, and work with it right away.</b>
+  <b>Hokusai Lab: find the best local LLM for your PC, and work with it right away.</b>
 </p>
 
 <p align="center">
@@ -25,7 +25,7 @@
 
 ---
 
-Hokusai is a free, open-source desktop app for Windows, macOS and Linux. It runs AI models (GGUF files, with llama.cpp) on your own PC, without an account and without a cloud.
+Hokusai Lab is a free, open-source desktop app for Windows, macOS and Linux. It runs AI models (GGUF files, with llama.cpp) on your own PC, without an account and without a cloud.
 
 - **Find:** [Darwin](#darwin) races models on your PC and picks the version and settings that suit it.
 - **Compare:** [Kepler](#kepler) gives every model the same tasks: speed, logic, code, tool use, SVG icons, pixel art and 3D scenes.

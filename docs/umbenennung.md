@@ -1,15 +1,20 @@
-# Umbenennung: Hokusai Bench wird Hokusai
+# Umbenennung: Hokusai Bench wird Hokusai Lab
 
-Entscheidung vom 2026-12-26: Das Produkt heißt **Hokusai**. „Bench“ passt nicht mehr, weil Volta, Euler, Darwin und Kepler zusammen mehr sind als ein Benchmark. Das ersetzt die Entscheidung vom 2026-12-04 für „Hokusai Bench“.
+Entscheidung vom 2026-12-26: Das Produkt heißt **Hokusai Lab**, im Fließtext kurz „Hokusai“. „Bench“ passt nicht mehr, weil Volta, Euler, Darwin und Kepler zusammen mehr sind als ein Benchmark. Das ersetzt die Entscheidung vom 2026-12-04 für „Hokusai Bench“.
+
+## Repository
+
+Es gibt **kein neues Repository**. Das Projekt bleibt in `Script-hpp/hokusai-bench`.
+
+Falls dieses Repository später selbst einen neuen Namen bekommt, nimmt der Updater auch Dateien von `Script-hpp/hokusai-lab` an. Eine Version mit dieser Änderung muss vorher veröffentlicht sein: Ältere Versionen lehnen Dateien unter dem neuen Namen ab und müssen einmal von Hand geladen werden. Unter dem alten Namen darf dann kein anderes Repository entstehen, sonst endet die Weiterleitung von GitHub.
 
 ## Reihenfolge
 
-1. **Texte und Update-Adresse (erledigt im Code):** Fenstertitel, Meldungen, Bericht und Release-Titel sagen „Hokusai“. Updates werden von `Script-hpp/hokusai-bench` und von `Script-hpp/hokusai` angenommen.
-2. **Veröffentlichen.** Diese Version muss vor Schritt 3 draußen sein.
-3. **Repository umbenennen** in `Script-hpp/hokusai`, danach `REPO` in `update.py`, README und Doku anpassen. Versionen vor Schritt 2 nehmen Dateien unter dem neuen Namen nicht an; wer sie noch hat, lädt einmal von Hand. Unter dem alten Namen darf kein neues Repository entstehen, sonst endet die Weiterleitung von GitHub.
-4. **Name im Installer** (`productName`): betrifft Installationsordner, Startmenü und Paketnamen. Vorher prüfen, dass die neue App die alte ersetzt und nicht daneben liegt. Der feste Pfad `/usr/lib/Hokusai Bench` in `lib.rs` und `packaging/hokusai` ändert sich mit.
+1. **Texte (erledigt im Code):** Fenstertitel, Bericht, `--version`, README und Release-Titel.
+2. **Veröffentlichen.**
+3. **Name im Installer** (`productName`): betrifft Installationsordner, Startmenü und Paketnamen. Vorher prüfen, dass die neue App die alte ersetzt und nicht daneben liegt. Der feste Pfad `/usr/lib/Hokusai Bench` in `lib.rs` und `packaging/hokusai` ändert sich mit.
 
-Vor Schritt 3 und 4: DPMA und EUIPO von Hand prüfen. „Hokusai“ allein ist als Software-Name schon belegt (hokusai.app, hokusai.ai, PyPI-Paket von Artsy), siehe [plan-app-baukasten.md](plan-app-baukasten.md).
+Vor Schritt 3: DPMA und EUIPO von Hand prüfen (Klassen 9 und 42). „Hokusai“ allein nutzen schon andere: Hokusai Audio Editor (iPhone, iPad, Mac), hokusai.ai (Tests für MCP-Server), artsy/hokusai (Docker, PyPI). Der Zusatz „Lab“ allein schützt nicht vor einer Marke „Hokusai“ für Software.
 
 ## Was bleibt
 

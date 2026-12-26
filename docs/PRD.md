@@ -328,7 +328,7 @@ Ein Meilenstein gilt erst als erreicht, wenn sein Prüfpunkt auf echter Hardware
 
 ### Offene Fragen
 
-- [x] Name: **Hokusai** (2026-12-26, siehe [umbenennung.md](umbenennung.md)); vorher **Hokusai Bench** (2026-12-04), Paket und CLI `hokusai-bench`; „Hokusai“ allein ist als Software-Name belegt. Offen: Markenregister von Hand prüfen, Domain sichern, dann umbenennen.
+- [x] Name: **Hokusai Lab** (2026-12-26, siehe [umbenennung.md](umbenennung.md)); vorher **Hokusai Bench** (2026-12-04), Paket und CLI `hokusai-bench`; „Hokusai“ allein ist als Software-Name belegt. Offen: Markenregister von Hand prüfen, Domain sichern, dann umbenennen.
 - [x] Server der Rangliste: eigener Coolify-Server des Projekt-Owners.
 - [ ] Online-Rangliste: Standort (EU?), Domain, Backups, Datenschutzerklärung.
 - [ ] Welche Agenten unterstützt BYOA zuerst? Vorschlag: Claude Code, dann Codex CLI, Gemini CLI, opencode.

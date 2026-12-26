@@ -50,8 +50,8 @@ def test_replaces_the_app_only_with_the_right_file(home, monkeypatch):
     monkeypatch.setattr(U, "ask", lambda: release("2.0.0"))
     assert "2.0.0" in U.install() and app.read_bytes() == b"new app" and app.stat().st_mode & 0o100
     app.write_bytes(b"old app")
-    monkeypatch.setattr(U, "ask", lambda: release("2.0.0", files="https://github.com/Script-hpp/hokusai/releases/download/"))
-    assert "2.0.0" in U.install() and app.read_bytes() == b"new app"  # after the repository has its new name
+    monkeypatch.setattr(U, "ask", lambda: release("2.0.0", files="https://github.com/Script-hpp/hokusai-lab/releases/download/"))
+    assert "2.0.0" in U.install() and app.read_bytes() == b"new app"  # if the repository is renamed
     bad = release("2.0.0")
     monkeypatch.setattr(U, "ask", lambda: bad)
     for url in ("https://example.org/x.AppImage", "https://github.com/Script-hpp/hokusai-other/releases/download/v2.0.0/x.AppImage"):
