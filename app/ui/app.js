@@ -1490,7 +1490,7 @@ loadLogos();
 // -- Where to start: three ways into the app, on My PC until the user hides them. ------------------
 $("#start").hidden = !!localStorage.getItem("start hidden");
 $("#start-x").addEventListener("click", () => { localStorage.setItem("start hidden", "1"); $("#start").hidden = true; });
-$$("select").forEach(window.dropdown);
+$$("select:not([hidden])").forEach(window.dropdown); // hidden ones have a menu of their own
 
 // -- The names: a short story behind each part, only when somebody asks --------------------------
 const WHY = {

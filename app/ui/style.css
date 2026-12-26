@@ -495,6 +495,11 @@ main:has(#page-euler.active) { padding: 0; overflow: hidden; }
 .eu-say { display: flex; align-items: center; gap: 10px; max-width: 100%; font-size: 13px; line-height: 19px; color: var(--ink2); background: var(--surface); border-radius: 10px; padding: 7px 13px; box-shadow: var(--shadow-lg); overflow-wrap: anywhere; }
 .eu-say:empty { display: none; }
 .eu-say.err { color: var(--bad); }
+.eu-say.ask { flex-wrap: wrap; } .eu-say.ask span { flex: 1 1 320px; }
+.eu-drafts { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
+.eu-drafts button { position: relative; height: auto; min-height: 64px; padding: 0; border: 0; border-radius: 9px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); overflow: hidden; }
+.eu-drafts button.on { box-shadow: 0 0 0 2px var(--accent); } .eu-drafts button:disabled { opacity: 1; }
+.eu-drafts img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; } .eu-drafts span { position: absolute; left: 6px; bottom: 3px; font-size: 11.5px; color: var(--muted); }
 .eu-ripple { flex: none; width: 34px; height: 14px; overflow: hidden; color: var(--accent); }
 .eu-ripple svg { display: block; width: 68px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; animation: eu-ripple 1.5s linear infinite; }
 @keyframes eu-ripple { to { transform: translateX(-34px); } }

@@ -6,11 +6,12 @@ window.euler = (() => {
   const el = id => document.getElementById("eu-" + id);
   const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
   const IDEAS = ["Build a red racing car", "Build a small robot with one eye", "Build a wizard hat", "Build a hot air balloon"];
-  const START = { auto: "Euler finds a start", free: "Invent from scratch" };
-  const PHASE = { load: "Loading the model", think: "Planning the parts", build: "Putting it together", repair: "Fixing what did not fit" };
+  const START = { auto: "Euler finds a start", free: "Build freely" };
+  const PHASE = { load: "Loading the model", think: "Planning the parts", build: "Putting it together", repair: "Fixing what did not fit",
+    write: "Writing the first draft", improve: "Working on it", run: "Building it in Blender", look: "Looking at the result", choose: "Comparing the drafts" };
   const RIPPLE = `<span class="eu-ripple" aria-hidden="true"><svg viewBox="0 0 68 14"><path d="M-8.500 7c4.250 0 4.250-5 8.500-5s4.250 10 8.500 10S12.750 2 17 2s4.250 10 8.500 10S29.750 2 34 2s4.250 10 8.500 10S46.750 2 51 2s4.250 10 8.500 10S63.750 2 68 2"/></svg></span>`;
   const nice = name => { const n = name.replace(/_/g, " "); return n[0].toUpperCase() + n.slice(1); };
-  let running = false, working = false, info = null, object = null, names = [], view = null, gone = null, picked = null, waiting = false, restarted = false;
+  let running = false, working = false, info = null, object = null, names = [], view = null, gone = null, picked = null, waiting = false, restarted = false, drafts = [], agreed = false, warned = false, passing = false, phase = "write";
 
   const say = (text, cls = "") => { el("say").className = "eu-say " + cls; el("say").textContent = text; };
   // The sea stands for the memory of this PC: it rises while a model loads and falls when it leaves.
@@ -30,6 +31,20 @@ window.euler = (() => {
     el("say").innerHTML = RIPPLE;
     el("say").append(make("span", { textContent: PHASE[phase] + (extra ? " · " + extra : " …") }));
   };
+
+  /** Free building is for large models, and the code should be locked in. Says so once before it starts. False: the user decides first. */
+  function mayBuildFreely(model, go) {
+    if (el("start").value !== "free" && !object?.free) return true;
+    const small = !model.free && !warned, open = !info.locked && !agreed;
+    if (!small && !open) return true;
+    const text = [small && (model.rank > 2 ? "This model is small. Free building often fails with it, templates work better." : "Free building was not tested with this model. Templates are the safer way."),
+      open && "Euler runs code that the model writes. On this system it cannot be locked in, so it could reach your files and the internet."].filter(Boolean).join(" ");
+    say("", "ask");
+    el("say").append(make("span", { textContent: text }),
+      ...(object ? [] : [make("button", { type: "button", textContent: "Use a template", onclick: () => { el("start").value = "auto"; picks(); go(); } })]),
+      make("button", { type: "button", textContent: open ? "I understand, build freely" : "Build freely anyway", onclick: () => { if (small) warned = true; if (open) agreed = true; go(); } }));
+    return false;
+  }
 
   function empty() {
     const chips = list => make("div", { className: "eu-chips" }, ...list.map(([textContent, onclick]) => make("button", { type: "button", textContent, onclick })));
@@ -59,15 +74,15 @@ window.euler = (() => {
       ...group("Also good", rest.filter(m => m.tested && m.fits)), ...group("Not tested with Euler", rest.filter(m => !m.tested && m.fits)), ...group("Needs more free memory", rest.filter(m => !m.fits))];
   }
   function startMenu() {
-    const small = (info.models.find(m => m.name === el("model").value)?.rank ?? 9) > 2;
+    const model = info.models.find(m => m.name === el("model").value), bold = model?.free && info.locked;
     const find = make("input", { type: "search", placeholder: `Search ${info.starts.length} starting points` }), list = make("div", { className: "eu-names" });
     const fill = () => list.replaceChildren(...info.starts.filter(n => nice(n).toLowerCase().includes(find.value.trim().toLowerCase())).map(n => option("start", n, esc(nice(n)), "name")));
     find.setAttribute("aria-label", "Search starting points");
     find.oninput = fill;
     find.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); list.firstChild?.click(); } };
     fill();
-    return [make("h3", { textContent: "Our pick" }), option("start", "auto", line(START.auto, "It looks for the closest start to your sentence"), "big"),
-      option("start", "free", line(START.free, small ? "Often rough with a small model" : "Every part is new"), "big"), make("h3", { textContent: "Start from" }), find, list];
+    return [make("h3", { textContent: "Our pick" }), option("start", "auto", line(START.auto, bold ? "Builds freely with this model, animals by rules" : "It looks for the closest start to your sentence"), "big"),
+      option("start", "free", line(START.free, model?.free ? "The model writes the Blender code itself. Takes minutes" : "Meant for Qwen4 35B or larger. Often fails with small models"), "big"), make("h3", { textContent: "Start from" }), find, list];
   }
   function menu(id) {
     open = id;
@@ -97,9 +112,11 @@ window.euler = (() => {
     for (const id of ["new", "undo", "save"]) { el(id).hidden = !object; el(id).disabled = !!working; }
     el("undo").disabled = !!working || !object || object.version < 2;
     el("empty").hidden = !!object || !!working;
-    if (working === "make") plan.start(); else plan.stop();
+    el("enough").hidden = !working || !drafts.length;
+    if (working === "make" && !drafts.length) plan.start(); else plan.stop();
     el("gl").classList.toggle("busy", !!object && ["change", "detail"].includes(working));
-    el("level").disabled = !!working;
+    el("level").disabled = !!working || !!object?.free;
+    el("chip").hidden = !!object?.free;
     if (!object) { el("title").textContent = "Euler"; el("facts").textContent = "Create 3D game assets"; }
     wave.busy(!!working);
   }
@@ -141,10 +158,20 @@ window.euler = (() => {
       const name = make("button", { type: "button", textContent: nice(p.name), title: "Point at this part", onclick: () => pick(picked === p.name ? null : p.name) });
       name.setAttribute("aria-pressed", picked === p.name);
       const more = make("button", { type: "button", className: "eu-more", textContent: "More detail", title: "Euler adds smaller parts to this one", disabled: !!working,
-        onclick: () => { names = []; send({ op: "detail", part: p.name, model: el("model").value }); pick(null); work("think"); } });
+        onclick: () => { names = []; drafts = []; send({ op: "detail", part: p.name, model: el("model").value, trust: agreed }); pick(null); work("think"); } });
       return make("div", { className: "eu-part" + (picked === p.name ? " on" : "") }, color, name, ...(picked === p.name ? [more] : []));
     })));
     if (object?.controls) el("parts").replaceChildren(...sliders());
+    const some = working ? drafts : object?.drafts?.length > 1 ? drafts : [];
+    el("drafts-title").hidden = el("drafts").hidden = !some.length;
+    el("drafts").replaceChildren(...some.map(d => {
+      const on = working ? d === some.at(-1) : d.n === object.draft;
+      const b = make("button", { type: "button", className: on ? "on" : "", disabled: !!working, title: d.faults ? "A part floats in this draft" : `Take draft ${d.n}`, onclick: () => send({ op: "take", draft: d.n }) },
+        ...(d.shot ? [make("img", { src: d.shot, alt: "" })] : []), make("span", { textContent: d.n + (d.faults ? " !" : "") }));
+      b.setAttribute("aria-label", `Draft ${d.n}`);
+      b.setAttribute("aria-pressed", on);
+      return b;
+    }));
     if (!el("parts").children.length) el("parts").append(make("p", { textContent: "They appear here while Euler plans." }));
     if (working && !object) el("parts").lastChild.scrollIntoView({ block: "nearest" });
     const check = (ok, text, note = "") => make("div", { className: "eu-check" + (ok ? "" : " no") }, text, make("span", { textContent: note }));
@@ -200,26 +227,41 @@ window.euler = (() => {
       }
     },
     tide(e) { tide(e.free_mb, e.total_mb); if (e.last) ebb(2600); },
-    status(e) { work(e.phase, e.phase === "load" ? e.model : ""); if (e.phase !== "load") ebb(); if (e.phase === "think") names = []; },
-    start() { if (working === "change") { restarted = true; names = []; } },
+    status(e) { if (["write", "improve"].includes(e.phase)) phase = e.phase; work(e.phase, e.phase === "load" ? e.model : ""); if (e.phase !== "load") ebb(); if (e.phase === "think") names = []; },
+    start(e) { if (working === "change") { restarted = true; names = []; } },
     part(e) { names.push(e.name); plan.add(e.name); work("think", nice(e.name)); if (!object) panel(); },
+    /** What the model writes above the part it is working on: its own words, nothing invented. */
+    step(e) { work(phase, e.text); if (!drafts.length) plan.add(e.text); },
+    draft(e) {
+      if (e.n === 1) drafts = [];
+      plan.stop();
+      passing = true;
+      view ??= viewer(el("gl"));
+      view.show(e.parts, e.n > 1 || !!object, null);
+      drafts.push({ n: e.n, faults: e.faults, shot: view.shot() });
+      controls();
+      panel();
+    },
     object(e) {
       plan.stop();
+      if (!e.drafts) drafts = [];
+      else drafts = e.drafts.map(d => ({ ...d, shot: working === "open" || working === "undo" ? "" : drafts.find(x => x.n === d.n)?.shot }));
       const same = object?.id === e.id;
+      passing = false;
       object = e;
       if (!e.parts.some(p => p.name === picked)) picked = null;
       el("title").textContent = e.title;
       el("facts").textContent = e.controls ? `Built from rules, version ${e.version}` : `${new Set(e.parts.map(p => p.name)).size} parts, version ${e.version}`;
-      wave.set(e.level);
+      if (!e.free) wave.set(e.level);
       view ??= viewer(el("gl"));
       view.show(e.parts, same, e.rig);
       moves(view.playing);
       view.pick(picked);
       if (!same) el("shots").replaceChildren();
-      while (el("shots").children.length >= Math.min(e.version, 7)) el("shots")[same && working !== "undo" && working !== "level" ? "firstChild" : "lastChild"].remove();
+      while (el("shots").children.length >= Math.min(e.version, 7)) el("shots")[same && !["undo", "level", "take"].includes(working) ? "firstChild" : "lastChild"].remove();
       el("shots").append(make("img", { src: view.shot(), alt: `Version ${e.version}` }));
       say({ undo: "Back to the version before.", level: "Same object, new level of detail.", paint: "Painted.", detail: "More detail added. You can go deeper on the new parts too.", set: "Done. Move another slider, or say what to change.", change: restarted ? "I built it again from the start. Undo brings the old one back." : "Changed. What next?", open: "Welcome back. What should be different?" }[working]
-        ?? (e.start === "animal" ? "An animal, built from rules. Try Walk at the top, or the sliders on the right." : e.start ? `I started from a finished ${nice(e.start).toLowerCase()} and adapted it. Wrong idea? Choose “Invent from scratch” for a new object.` : "Drag to look around, or tell me what to change."));
+        ?? (working === "take" ? "Taken. Tell me what to change." : e.free ? e.drafts.length > 1 ? `This is draft ${e.draft} of ${e.drafts.length}. You can take another one on the right, or tell me what to change.` : "Drag to look around, or tell me what to change." : e.start === "animal" ? "An animal, built from rules. Try Walk at the top, or the sliders on the right." : e.start ? `I started from a finished ${nice(e.start).toLowerCase()} and adapted it. Wrong idea? Choose another start for a new object.` : "Drag to look around, or tell me what to change."));
     },
     memory(e) { if (info?.loaded) window.showStat?.(info.loaded, e.free_mb); if (e.low) window.toast?.(window.lowMemory(e)); },
     saved(e) { say(`Saved as ${e.file} in ${e.folder}.`); },
@@ -228,6 +270,7 @@ window.euler = (() => {
     done(e) {
       if (e.op === "hello") return;
       if (e.op === "unload") say(e.why ? window.leftMemory(e.why) : "Unloaded. The memory is free again.");
+      if (passing) { passing = false; drafts = []; view?.show(object?.parts ?? [], !!object, object?.rig); } // stopped: back to what was there
       working = restarted = false;
       controls();
       panel();
@@ -263,18 +306,22 @@ window.euler = (() => {
     if (!model) return say(info ? "There is no model on this PC yet. Get one under Models." : "One moment, I am still looking for your models.", "err");
     const other = Object.values(window.eulerBlockers?.() ?? {})[0];
     if (other) return say(`Wait until this is done: ${other}. Only one model runs at a time.`, "err");
+    const known = info.models.find(m => m.name === model);
+    if (!mayBuildFreely(known ?? {}, () => el("box").requestSubmit())) return;
     el("text").value = "";
-    names = [];
-    send(object ? { op: "change", text, model, part: picked } : { op: "make", text, model, level: wave.level, start: el("start").value });
+    names = []; drafts = [];
+    send(object ? { op: "change", text, model, part: picked, trust: agreed } : { op: "make", text, model, level: wave.level, start: el("start").value, trust: agreed });
     work("think");
   });
   el("text").addEventListener("keydown", e => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!working) el("box").requestSubmit(); }
   });
+  el("enough").addEventListener("click", () => { el("enough").hidden = true; invoke("bench_send", { job: "euler", message: { op: "enough" } }).catch(() => {}); });
   el("undo").addEventListener("click", () => send({ op: "undo" }));
   el("save").addEventListener("click", () => send({ op: "save" }));
   el("new").addEventListener("click", () => {
     object = picked = null;
+    drafts = [];
     view?.show([], false);
     moves();
     el("shots").replaceChildren();

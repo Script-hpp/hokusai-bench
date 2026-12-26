@@ -1,8 +1,8 @@
 """Euler as a running process for the app: JSON commands on stdin, JSON events on stdout.
 
-Commands: hello · make {text, model, level, start: auto | free | <template>} · change {text, model, part} · paint {part, color}
+Commands: hello · make {text, model, level, start: auto | free | <template>, trust} · take {draft} · enough · change {text, model, part} · paint {part, color}
           set {field, value} · detail {part, model} · level {level} · undo · save · open {id} · stop
-Events:   hello · status · part · object · saved · stopped · error · done (ends every command)
+Events:   hello · status · part · step · draft · object · saved · stopped · error · done (ends every command)
 
 Every version is on disk before the app hears of it: <data_dir>/euler/<id>/object.json and v<n>.glb.
 """
@@ -28,8 +28,8 @@ import platformdirs
 from atelier.client import ChatClient, ChatTimeout
 from atelier.config import data_dir
 from atelier import memstore
-from atelier.euler import edit, figure, parts as P
-from atelier.euler.blender import Blender, BlenderError, find_blender
+from atelier.euler import edit, figure, free, parts as P
+from atelier.euler.blender import Blender, BlenderError, can_lock, find_blender
 from atelier.euler.start import find, templates
 from atelier.hub import tr
 
@@ -40,6 +40,7 @@ MAX_TEXT = 500
 # Best first, by blind recognition of freely built objects (docs/blender-experiment.md). Others may be chosen as well.
 RANKED = ("qwen4-35b", "qwen3.6-35b", "gemma4-26b", "qwen3.5-9b", "qwen3-vl-8b", "lfm2.5-8b", "qwen3-4b")
 SMALL = 3  # from this rank on, building without a template is rough (measured: 3 of 30 recognised, large models 15)
+FREE = ("qwen4-35b",)  # free building beat the parts list with these (docs/euler-frei.md)
 FINISH = r'''
 import base64, json
 D = json.loads(base64.b64decode("{data}").decode())
@@ -144,7 +145,8 @@ class Studio:
     def __init__(self, cfg: dict):
         self.cfg = cfg
         self.root = data_dir() / self.space
-        self.stop = threading.Event()
+        self.stop, self.enough = threading.Event(), threading.Event()
+        self.trust = False  # the user agreed to code of a model without a lock
         self.server = self.client = self.blender = self.model = self.loading = None
         self.object: dict | None = None  # {id, title, versions: [{wish, parts or fields, level, start, model, at}]}
         self.level = 2
@@ -211,14 +213,14 @@ class Studio:
             loaded = self.model == m["name"]
             need = self.need_mb(m, self.ctx)
             # The reserve for the desktop decides between comfortable and tight, only the model itself decides whether it runs.
-            out.append({"name": m["name"], "need_mb": round(need), "fits": loaded or need <= free, "tight": not loaded and need <= free < need + reserve, "rank": rank, "tested": rank < len(RANKED), "thinks": m.get("thinks", "no"), "sees": bool(m.get("mmproj")), "rooms": self.rooms(m, free)})
+            out.append({"name": m["name"], "need_mb": round(need), "fits": loaded or need <= free, "tight": not loaded and need <= free < need + reserve, "rank": rank, "tested": rank < len(RANKED), "free": m["name"].lower().startswith(FREE), "thinks": m.get("thinks", "no"), "sees": bool(m.get("mmproj")), "rooms": self.rooms(m, free)})
         return sorted(out, key=lambda m: (m["rank"], m["need_mb"], m["name"]))
 
     def hello(self) -> None:
         from atelier.detect import llama_cpp
         models = self.usable()
         from atelier.detect import system
-        emit("hello", loaded=self.model, free_mb=system.mem_available_mb(), blender=bool(find_blender(self.cfg)), engine=bool((llama_cpp(self.cfg) or {}).get("server")), models=models,
+        emit("hello", loaded=self.model, free_mb=system.mem_available_mb(), blender=bool(find_blender(self.cfg)), locked=can_lock(), engine=bool((llama_cpp(self.cfg) or {}).get("server")), models=models,
              best=next((m["name"] for m in sorted(models, key=lambda m: m["tight"]) if m["fits"] and m["tested"]), None), starts=sorted(templates()), objects=self.saved())
 
     def saved(self) -> list[dict]:
@@ -339,10 +341,7 @@ class Studio:
         if self.stop.is_set():
             raise Stopped
         if not (self.blender and self.blender.alive()):
-            binary = find_blender(self.cfg)
-            if not binary:
-                raise Refused(tr("Blender fehlt. Kostenlos auf blender.org.", "Euler builds with Blender, and Blender is not installed. It is free at blender.org."))
-            self.blender = Blender(binary).start()
+            self.blender = Blender(self.binary()).start()
         emit("status", phase="build")
         animal = isinstance(parts, dict)
         self.problems = problems = [] if animal else P.build(self.blender, parts, self.level)
@@ -373,11 +372,143 @@ class Studio:
         shutil.move(str(tmp), glb)
         return problems, meshes
 
+    def binary(self) -> str:
+        if found := find_blender(self.cfg):
+            return found
+        raise Refused(tr("Blender fehlt. Kostenlos auf blender.org.", "Euler builds with Blender, and Blender is not installed. It is free at blender.org."))
+
+    # -- free building: the model writes the code (free.py) ----------------------------------
+    def locked_blender(self, scene: Path | None = None, runs_code: bool = True) -> None:
+        """A new Blender for code of the model, with this scene open. Never the one that ran before: code may have left something there."""
+        lock = can_lock()
+        if runs_code and not lock and not self.trust:
+            raise Refused(tr("Freies Bauen führt Code des Modells aus, und auf diesem System lässt er sich nicht einsperren. Stimme zuerst zu.",
+                             "Free building runs code that the model writes, and on this system it cannot be locked in. Agree to that first."))
+        if self.blender:
+            self.blender.stop()
+        self.blender = Blender(self.binary(), locked=lock).start()
+        self.blender.call({"op": "reset"})
+        if scene:
+            shutil.copyfile(scene, self.blender.tmp / "open.blend")
+            r = self.blender.call({"op": "exec", "code": f"bpy.ops.wm.open_mainfile(filepath={str(self.blender.tmp / 'open.blend')!r}, use_scripts=False)"}, timeout=90)
+            if "error" in r:
+                raise BlenderError(r["error"])
+
+    def bold(self, model: str) -> bool:
+        """Free building without being asked for it: only with models that do well at it, and only where the code is locked in."""
+        return model.lower().startswith(FREE) and can_lock()
+
+    def create(self, text: str, model: str, folder: Path, change: bool = False) -> dict:
+        """Let the model work, and return the version that holds the best draft."""
+        n = len(self.object["versions"]) + 1 if change else 1
+        job = free.Free(self, folder / f"drafts{n}", emit, Stopped)
+        self.enough.clear()
+        shutil.rmtree(job.folder, ignore_errors=True)  # of an order that was stopped
+        done = False
+        try:
+            if change:
+                job.start = folder / f"v{len(self.object['versions'])}.blend"
+            self.locked_blender(job.start)
+            check = "look" if self.sees else "the measurement that run_bpy returns"
+            if change:
+                order = free.CHANGE.format(title=self.object["title"], wish=text, scene=free.listing(free.measure(self.blender)), check=check)
+                job.work(order, free.CHANGE_STEPS, free.CHANGE_LIMIT)
+            else:
+                job.work(free.MAKE.format(wish=text, check=check), free.STEPS, free.LIMIT)
+            if not job.drafts:
+                raise Refused(tr("Daraus wurde kein Objekt. Versuch es mit anderen Worten.", "That did not become an object. Try other words."))
+            # After a change the newest draft counts: the model repairs one thing there, it does not try something else.
+            best = job.drafts[-1]["n"] if change else job.best(text)
+            done = True
+        finally:
+            if self.blender:  # model code never stays around for the next order
+                self.blender.stop()
+            if not done:
+                shutil.rmtree(job.folder if change else folder, ignore_errors=True)
+        return {"wish": text, "free": True, "draft": best, "drafts": [{"n": d["n"], "faults": len(d["faults"])} for d in job.drafts], "level": self.level, "start": "free", "model": model}
+
+    def put(self, folder: Path, n: int, version: dict) -> list[dict]:
+        """Copy the files of the chosen draft to version n."""
+        for kind in ("glb", "blend", "json"):
+            shutil.copyfile(folder / f"drafts{n}" / f"d{version['draft']}.{kind}", folder / f"v{n}.{kind}")
+        return self.meshes(folder, n)
+
+    @staticmethod
+    def meshes(folder: Path, n: int) -> list[dict]:
+        return json.loads((folder / f"v{n}.json").read_text(encoding="utf-8"))
+
+    def add_free(self, version: dict) -> None:
+        meshes = self.put(self.folder, len(self.object["versions"]) + 1, version)
+        self.object["versions"].append({**version, "at": datetime.now().isoformat(timespec="seconds")})
+        self.write()
+        self.show_free(meshes)
+
+    def show_free(self, meshes: list[dict]) -> None:
+        last = self.object["versions"][-1]
+        self.rig, self.problems = None, ["loose"] * next((d["faults"] for d in last["drafts"] if d["n"] == last["draft"]), 0)
+        self.show(meshes)
+
+    def take(self, draft: int) -> None:
+        """The user likes another draft better. It takes the place of the newest version."""
+        last = self.object["versions"][-1] if self.object else {}
+        if draft not in [d["n"] for d in last.get("drafts", [])] or last["draft"] == draft:
+            return
+        n = len(self.object["versions"])
+        meshes = self.put(self.folder, n, {**last, "draft": draft})
+        last["draft"] = draft
+        self.write()
+        self.show_free(meshes)
+
+    def paint_free(self, part: str, color: str) -> None:
+        n = len(self.object["versions"])
+        if part not in {m["name"] for m in self.meshes(self.folder, n)}:
+            return
+        emit("status", phase="build")
+        job = free.Free(self, self.folder / f"drafts{n + 1}", lambda *a, **k: None, Stopped)
+        try:
+            self.locked_blender(self.folder / f"v{n}.blend", runs_code=False)
+            r = self.blender.call({"op": "exec", "code": free.coded(free.PAINT, {"part": part, "color": color})})
+            if "error" in r:
+                raise BlenderError(r["error"])
+            bad = free.faults(free.measure(self.blender))
+            job.finish(1)
+        finally:
+            if self.blender:
+                self.blender.stop()
+        self.add_free({"wish": tr(f"Farbe von {part}", f"Color of {part.replace('_', ' ')}"), "free": True, "draft": 1, "drafts": [{"n": 1, "faults": len(bad)}], "level": self.level, "start": "free", "model": None})
+
+    @property
+    def is_free(self) -> bool:
+        return bool(self.object and self.object["versions"][-1].get("free"))
+
+    def ready(self, model: str) -> None:
+        """Load the model with room for code, and with its eyes if it has some."""
+        self.ctx, self.eyes = max(self.ctx, free.CTX), bool((next((m for m in self.models() if m["name"] == model), None) or {}).get("mmproj"))
+        self.load(model)
+
     # -- commands ---------------------------------------------------------------------------
     def make(self, text: str, model: str, start: str = "auto") -> None:
+        animal = None
+        if start == "auto" and self.bold(model):
+            self.ready(model)
+            animal = self.ask([{"role": "user", "content": figure.kind_prompt(text)}], figure.KIND, 0, 42)["json"]["answer"] == "yes"  # by rules it can walk
+            start = "auto" if animal else "free"
+        if start == "free":
+            if not can_lock() and not self.trust:
+                self.locked_blender()  # says what is missing, before a model loads
+            self.binary()
+            self.ready(model)
+            emit("start", template=None, chosen=True, free=True)
+            obj = {"id": f"{datetime.now():%Y%m%d-%H%M%S}-{slug(title_of(text))}", "title": title_of(text), "versions": []}
+            version = self.create(text, model, self.root / obj["id"])
+            self.object = obj
+            return self.add_free(version)
+        if self.model != model:
+            self.ctx, self.eyes = CTX, False
         self.load(model)
         base = find(text) if start == "auto" else start if start in templates() else None
-        animal = start == "auto" and self.ask([{"role": "user", "content": figure.kind_prompt(text)}], figure.KIND, 0, 42)["json"]["answer"] == "yes"
+        if animal is None:
+            animal = start == "auto" and self.ask([{"role": "user", "content": figure.kind_prompt(text)}], figure.KIND, 0, 42)["json"]["answer"] == "yes"
         base = None if animal else base
         emit("start", template="animal rules" if animal else base, chosen=start != "auto")
         now = datetime.now()
@@ -440,6 +571,10 @@ class Studio:
     def change(self, text: str, model: str, part: str = "") -> None:
         if not self.object:
             raise Refused(tr("Noch kein Objekt da.", "There is no object to change yet."))
+        if self.is_free:
+            self.ready(model)
+            wish = f"{text}\nThe user points at the part {part}." if part else text
+            return self.add_free({**self.create(wish, model, self.folder, True), "wish": text})
         self.load(model)
         before = self.content(self.object["versions"][-1])
         if isinstance(before, dict):
@@ -464,6 +599,8 @@ class Studio:
 
     def detail(self, part: str, model: str) -> None:
         """One part gets smaller parts of its own. Works the same for every object and as deep as the user likes."""
+        if self.is_free:
+            return self.change(f"Add finer detail to {part}", model, part)
         before = self.content(self.object["versions"][-1]) if self.object else None
         if not isinstance(before, list) or part not in {p["name"] for p in before}:
             raise Refused(tr("Wähle zuerst ein Teil aus.", "Pick a part first."))
@@ -484,7 +621,7 @@ class Studio:
 
     def set_field(self, field: str, value: Any) -> None:
         """One slider of an animal. No model needed."""
-        if not self.object or not isinstance(before := self.content(self.object["versions"][-1]), dict):
+        if not self.object or self.is_free or not isinstance(before := self.content(self.object["versions"][-1]), dict):
             return
         after = {**before, **figure.tidy({field: value})}
         if after != before:
@@ -496,6 +633,8 @@ class Studio:
 
     def paint(self, part: str, color: str) -> None:
         """A new colour without asking a model."""
+        if self.is_free and re.fullmatch(r"#[0-9a-f]{6}", color):
+            return self.paint_free(part, color)
         if not self.object or not re.fullmatch(r"#[0-9a-f]{6}", color) or "parts" not in self.object["versions"][-1]:
             return
         parts = [{**p, "color": color} if p["name"] == part else p for p in self.object["versions"][-1]["parts"]]
@@ -504,7 +643,7 @@ class Studio:
     def set_level(self, level: int) -> None:
         """The same object, rounder or simpler: replaces the newest version, no model needed."""
         self.level = level
-        if self.object:
+        if self.object and not self.is_free:  # a free object has the detail its model gave it
             last = self.object["versions"][-1]
             _, meshes = self.build(self.content(last), self.folder / f"v{len(self.object['versions'])}.glb")
             last["level"] = level
@@ -527,7 +666,7 @@ class Studio:
 
     def show(self, meshes: list[dict]) -> None:
         last = self.object["versions"][-1]
-        emit("object", id=self.object["id"], title=self.object["title"], version=len(self.object["versions"]), start=last["start"],
+        emit("object", id=self.object["id"], title=self.object["title"], version=len(self.object["versions"]), start=last["start"], free=bool(last.get("free")), draft=last.get("draft"), drafts=last.get("drafts"),
              controls=figure.controls(last["fields"]) if "fields" in last else None, rig=self.rig, level=self.level, attached=not self.problems, closed=all(m.get("closed") for m in meshes), parts=meshes, triangles=sum(len(m["tri"]) // 3 for m in meshes), wishes=[v["wish"] for v in self.object["versions"]])
 
     def undo(self) -> None:
@@ -535,6 +674,10 @@ class Studio:
             raise Refused(tr("Nichts zum Zurücknehmen.", "There is nothing to undo."))
         n = len(self.object["versions"]) - 1
         self.level = self.object["versions"][n - 1].get("level", self.level)
+        if self.object["versions"][n - 1].get("free"):
+            self.object["versions"].pop()
+            self.write()
+            return self.show_free(self.meshes(self.folder, n))
         _, meshes = self.build(self.content(self.object["versions"][n - 1]), self.folder / f"v{n}.glb")
         self.object["versions"].pop()
         self.write()
@@ -546,6 +689,10 @@ class Studio:
             raise Refused(tr("Dieses Objekt gibt es nicht mehr.", "This object is no longer there."))
         obj = json.loads(file.read_text(encoding="utf-8"))
         self.level = obj["versions"][-1].get("level", self.level)
+        if obj["versions"][-1].get("free"):
+            meshes = self.meshes(file.parent, len(obj["versions"]))
+            self.object = obj
+            return self.show_free(meshes)
         _, meshes = self.build(self.content(obj["versions"][-1]), file.parent / f"v{len(obj['versions'])}.glb")
         self.object = obj
         self.show(meshes)
@@ -564,6 +711,7 @@ class Studio:
 
     def run(self, cmd: dict) -> None:
         op, text = cmd.get("op"), str(cmd.get("text") or "").strip()[:MAX_TEXT]
+        self.trust = self.trust or cmd.get("trust") is True
         if op in ("make", "change") and not text:
             return
         if op in ("make", "level") and cmd.get("level") in P.SEGMENTS:
@@ -575,6 +723,8 @@ class Studio:
             self.make(text, str(cmd.get("model")), str(cmd.get("start") or "auto"))
         elif op == "change":
             self.change(text, str(cmd.get("model")), str(cmd.get("part") or ""))
+        elif op == "take":
+            self.take(cmd.get("draft"))
         elif op == "paint":
             self.paint(str(cmd.get("part")), str(cmd.get("color")))
         elif op == "detail":
@@ -604,6 +754,8 @@ def serve(cfg: dict) -> int:
                 continue
             if cmd.get("op") == "stop":
                 studio.stop.set()  # takes effect at once, not after the running order
+            elif cmd.get("op") == "enough":
+                studio.enough.set()
             else:
                 todo.put(cmd)
         studio.stop.set()

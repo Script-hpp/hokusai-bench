@@ -133,6 +133,4 @@ def test_dev_and_test_tasks_do_not_overlap():
 
 
 def test_cream_is_white():
-    from grade import _hue
-
-    assert _hue([0.87, 0.84, 0.74]) == "white" and _hue([0.9, 0.8, 0.2]) == "yellow"
+    assert grade._hue([0.87, 0.84, 0.74]) == "white" and grade._hue([0.9, 0.8, 0.2]) == "yellow"
