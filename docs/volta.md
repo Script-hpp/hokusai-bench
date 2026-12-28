@@ -267,3 +267,12 @@ Ziel: „Fix das“ reicht als Auftrag. Drei Dinge gibt das Gerüst vor, statt a
 Beobachtet am 2026-12-24 mit Qwen4 35B an unseren eigenen Issues, Auftrag jeweils „Fix issue N“, je ein Versuch: Issue 4 war zuerst
 nur im Test gelöst, weil der Test den gelesenen Wert erfunden hatte. Mit der Frage „Welche Zeile schreibt diesen Wert?“ war es beim zweiten Versuch richtig. Issue 5
 wurde übernommen, 3 und 9 haben wir nachgebessert. Etwa zehn Minuten pro Issue. Das ist kein Beweis, nur ein Eindruck.
+
+## Nach 1.6: Voller Kontext
+
+Fehler: Volta kürzte nur alte Werkzeug-Ergebnisse. Lange Gespräche, große neue Ergebnisse und ein neuer Auftrag in einem fast vollen Chat endeten darum mit „exceeds the available context size“.
+
+- **Prüfung vor jeder Anfrage**, nicht nur nach Werkzeugen. Grundlage ist die letzte Zählung des Servers plus eine Schätzung für alles danach.
+- **Verdichten in Stufen** (`shorten`, `compact`) ab 70 %: alte Werkzeug-Ergebnisse, dann frühere Aufträge als Zusammenfassung, dann die ersten Schritte des laufenden Auftrags, zuletzt die Mitte der längsten Texte. Der laufende Auftrag, Notizen und Zwischenrufe bleiben.
+- **Die Zusammenfassung schreibt nicht das Modell.** Sie entsteht aus dem Protokoll (Aufträge, letzte Antworten, geänderte Dateien). Das kostet keine Zeit und geht auch, wenn der Kontext schon voll ist. Einzelheiten aus langen Antworten gehen dabei verloren.
+- Lehnt der Server trotzdem ab, übernimmt Volta seine Zahlen (`n_prompt_tokens`, `n_ctx`) und kürzt noch einmal. Passt es nach drei Versuchen nicht, sagt die Meldung, was zu tun ist.

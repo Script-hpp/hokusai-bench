@@ -100,6 +100,9 @@ LACKS = ("\n\n({0} is not installed for this project. There is one way: download
          "If that is not possible, do not build a stand-in for it. Check only what runs without it, and say at the end that {0} is missing and what could not be checked.)")
 LATE = "\n\n(Only {n} steps are left. Finish now: write the result with what you know, say what is still open, and end.)"
 GONE = "(removed to save space, call the tool again if you need it)"
+CUT = "\n… (the middle was removed to save space) …\n"
+GOES_ON = "\n\n(End of the summary. The order of the user now:)\n\n"
+SO_FAR = "\n\n(The first steps of this order were removed to save space. This is what happened, go on from here:)\n"
 
 # Without this the model writes commands for Linux, which cmd.exe does not know.
 WINDOWS = """
@@ -176,6 +179,11 @@ def gist(out: str) -> str:
     return next((x for x in lines if re.search(r"[^\W\d_]{3}", x)), lines[0] if lines else "No output")  # a line with words says more than "404" or "}"
 
 
+def short(text: str, most: int) -> str:
+    text = " ".join(str(text).split())
+    return text if len(text) <= most else text[:most] + " …"
+
+
 def circles(text: str) -> bool:
     """The same passage for the fourth time."""
     return len(text) > 1500 and text[-6000:].count(text[-100:]) >= 4
@@ -210,6 +218,9 @@ class Agent:
         self.images: list[str] = []  # pictures of the current order
         self.eyes = False  # the loaded model sees pictures
         self.open_eyes: Callable[[str], bool] = lambda server: False  # loads the part of the model that sees, if it has one
+        self.asked: dict[str, Any] | None = None  # the message with the current order, it always stays
+        self.heard: list[str] = []  # what the user wrote during this order
+        self.counted: tuple[int, int] | None = None  # tokens the server counted, and size() at that moment
         self.warned = False  # the model knows that old results will go
         self.findings: list[str] = []  # notes of the current order, a plan keeps its own
         self.read: dict[str, str] = {}  # what was read in this order
@@ -822,6 +833,7 @@ class Agent:
         while self.notes:
             n = self.notes.pop(0)
             self.no_net = False  # the user may have changed their mind
+            self.heard.append(n["text"])
             self.emit("note", state="read", **n)
             if self.part is not None:  # the later parts start with a fresh talk
                 self.plan.data.setdefault("said", []).append(n["text"])
@@ -861,24 +873,96 @@ class Agent:
         The model hears of it in time. Without that it loses what it had found out, and starts to read from the beginning.
         """
         if used < ctx * 0.7:
-            if used > ctx * 0.5 and not self.warned:
+            if used > ctx * 0.5 and not self.warned and self.msgs[-1]["role"] == "tool":
                 self.warned = True
                 self.msgs[-1]["content"] += FULL
             return
         self.warned = False
-        size = lambda: sum(len(str(m.get("content") or "")) + len(json.dumps(m.get("tool_calls") or "")) for m in self.msgs)  # noqa: E731
-        goal = size() * (ctx * 0.4 / used)
+        before = self.size()
+        per = min(4.0, max(2.0, before / max(1, used - len(json.dumps(self.tools())) // 4)))  # letters per token
+        left = lambda: used - (before - self.size()) / per  # noqa: E731
+        goal = before * (ctx * 0.4 / used)
         for m in self.msgs[1:-6]:
-            if size() <= goal:
+            if self.size() <= goal:
                 break
             if m.pop("images", None):  # one picture is as long as a page of text
                 m["content"] += "\n\n(There was a picture here. Ask for it again if you need it.)"
             if m["role"] == "tool" and len(m["content"]) > 200:
                 m["content"] = GONE
-            for c in m.get("tool_calls") or []:  # notes are short enough to stay. Long texts of old changes are in the files now
-                if len(c["function"]["arguments"]) > 1500:
-                    a = json.loads(c["function"]["arguments"])
-                    c["function"]["arguments"] = json.dumps({k: GONE if isinstance(v, str) and len(v) > 400 else v for k, v in a.items()})
+            self.lighten(m)
+        if left() > ctx * 0.7:
+            self.compact(left, ctx * 0.5)
+
+    def size(self) -> int:
+        """Letters in the talk. A picture counts like a page of text."""
+        return sum(len(str(m.get("content") or "")) + len(json.dumps(m.get("tool_calls") or "")) + 3000 * self.eyes * len(m.get("images") or []) for m in self.msgs)
+
+    def weigh(self) -> int:
+        """Tokens in the talk: what the server counted last, and an estimate for everything after it."""
+        if not self.counted:
+            return (self.size() + len(json.dumps(self.tools()))) // 3
+        tokens, then = self.counted
+        more = self.size() - then
+        return max(0, tokens + more // (3 if more > 0 else 4))
+
+    @staticmethod
+    def lighten(m: dict[str, Any]) -> None:
+        """Notes are short enough to stay. Long texts of old changes are in the files now."""
+        for c in m.get("tool_calls") or []:
+            if len(c["function"]["arguments"]) > 1500:
+                a = json.loads(c["function"]["arguments"])
+                c["function"]["arguments"] = json.dumps({k: GONE if isinstance(v, str) and len(v) > 400 else v for k, v in a.items()})
+
+    def compact(self, left: Callable[[], float], goal: float) -> None:
+        """Old tool results were not enough. First the earlier orders become a summary, then the first steps of this one, then the longest texts lose their middle.
+
+        The summary comes from what Volta wrote down itself. The model could not write one: its context is full.
+        """
+        self.emit("notice", keep=False, message="The context was nearly full. Volta shortened the earlier part of this chat and goes on.")
+        at = next((i for i, m in enumerate(self.msgs) if m is self.asked), None)
+        if at and at > 1:
+            del self.msgs[1:at]
+            at = 1
+            self.asked["content"] = self.past() + GOES_ON + self.asked["content"]
+        if at and left() > goal:
+            # A tool result needs the call before it, so the rest starts with an answer of the model.
+            start = next((i for i in range(max(at + 1, len(self.msgs) - 6), len(self.msgs)) if self.msgs[i]["role"] == "assistant"), None)
+            if start and start > at + 1:
+                del self.msgs[at + 1:start]
+                self.asked["content"] = self.asked["content"].split(SO_FAR)[0] + SO_FAR + self.progress()
+        if left() > goal:
+            for m in self.msgs[1:]:
+                self.lighten(m)
+        while left() > goal:
+            m = max(self.msgs[1:], key=lambda m: len(m.get("content") or ""), default={})
+            text = m.get("content") or ""
+            if len(text) <= 2000:
+                break
+            m["content"] = text[:len(text) * 3 // 10] + CUT + text[-(len(text) // 5):]
+
+    def past(self) -> str:
+        """The earlier orders of this chat with their last answers."""
+        orders: list[list[str]] = []
+        for e in self.events():
+            if e["event"] == "task":
+                if e["id"] == self.order:
+                    break
+                orders.append([e["text"], ""])
+            elif e["event"] == "say" and orders:
+                orders[-1][1] = e["text"]
+        files = list(dict.fromkeys(s["path"] for s in self.steps.values() if s.get("kind") == "change" and s.get("state") == "ok" and s.get("path")))
+        return ("(The earlier part of this talk was removed to save space. A summary:)"
+                + "".join(f"\n- The user: {short(ask, 300)}" + (f"\n  You: {short(said, 500)}" if said else "") for ask, said in orders[-12:])
+                + (f"\nFiles you changed in this talk: {', '.join(files[-40:])}" if files else ""))
+
+    def progress(self) -> str:
+        """What happened in the current order."""
+        notes = self.findings if self.part is None else self.plan.data.get("found") or []
+        steps = [s for s in self.recent() if s["kind"] != "ask"][:20]  # newest first
+        return ("".join(f"\n- {short(s['title'], 120)} ({s.get('sub') or s.get('state')})" for s in reversed(steps))
+                + (f"\nYour last words: {short(self.said, 500)}" if getattr(self, "said", "") else "")
+                + ("\nYour notes:" + "".join(f"\n- {n}" for n in notes) if notes else "")
+                + ("\nThe user said meanwhile:" + "".join(f"\n- {short(t, 1000)}" for t in self.heard) if self.heard else ""))
 
     def answer(self, chat: Callable[..., Completion], seed: int) -> Completion:
         seen, told, t0 = [0.0], [0.0], time.monotonic()
@@ -1018,7 +1102,7 @@ class Agent:
         """One order from the user until the model has nothing more to do. None: the order given to begin(). True: it came to its end."""
         if text is not None:
             self.begin(text)
-        self.warned, self.read = False, {}
+        self.warned, self.read, self.heard = False, {}, []
         text, inside, self.said, self.loaded = self.steps[self.order]["title"], self.part is not None, "", set()
         runs: list[bool] = []  # how the last commands went
         if not self.msgs:
@@ -1027,6 +1111,7 @@ class Agent:
             self.msgs[0]["content"] = self.system()
         self.mark("before")
         self.msgs.append({"role": "user", "content": self.plan.brief(self.part) + self.skills.remind() if inside else text + self.named_files(text) + (self.skills.order(text) or self.skills.remind()) + (N.WANTED if self.mode == "plan" else REPAIR if BUG.search(text) else ""), **({"images": self.images} if self.images else {})})
+        self.asked = self.msgs[-1]
         no, more = [], []
         try:
             if not inside:
@@ -1049,6 +1134,7 @@ class Agent:
         try:
             for turn in range(STEPS):
                 self.hear()
+                self.shorten(self.weigh(), ctx)
                 try:
                     c = self.answer(chat, 42 + turn)
                     if c.prompt_tokens:
@@ -1058,8 +1144,14 @@ class Agent:
                     continue
                 except ChatError as exc:
                     low, broken = str(exc).lower(), broken + 1
-                    if broken < 4 and "context" in low:
-                        self.shorten(ctx, ctx)
+                    if "context" in low:
+                        if broken > 3:
+                            raise ChatError(f"This does not fit into the context of {ctx:,} tokens, even after Volta shortened the chat. Choose more context or a smaller order. ({str(exc)[:200]})") from exc
+                        real, fits = (re.search(rf'"{k}":\s*(\d+)', low) for k in ("n_prompt_tokens", "n_ctx"))
+                        ctx = min(ctx, int(fits[1])) if fits and int(fits[1]) else ctx  # the server may have less than was asked for
+                        used = max(ctx, int(real[1]) if real else 0)
+                        self.counted = (used, self.size())
+                        self.shorten(used, ctx)
                     elif broken < 4 and any(w in low for w in ("tool call", "parse", "format")):
                         self.msgs.append({"role": "user", "content": "Your last tool call could not be read. Try again with a smaller one."})
                     else:
@@ -1081,6 +1173,8 @@ class Agent:
                         ok = False
                     t["bad"], t["function"]["arguments"] = not ok, (t["function"]["arguments"] or "{}") if ok else "{}"
                 self.msgs.append({"role": "assistant", "content": said if calls else whole, **({"tool_calls": [{k: v for k, v in t.items() if k != "bad"} for t in calls]} if calls else {})})
+                if c.prompt_tokens:
+                    self.counted = (c.prompt_tokens + (c.output_tokens or 0), self.size())
                 if not calls:
                     if c.finish_reason == "length" and not said:
                         self.msgs[-1]["content"] = "(I thought too long.)"
@@ -1184,7 +1278,6 @@ class Agent:
                     looks = 0
                 if (left := STEPS - turn - 1) in (15, 5):
                     self.msgs[-1]["content"] += LATE.format(n=left)
-                self.shorten((c.prompt_tokens or 0) + (c.output_tokens or 0) + sum(len(m["content"]) for m in self.msgs[-len(calls):]) // 3, ctx)
                 if self.shown:
                     self.msgs.append({"role": "user", "content": LOOK, "images": self.shown[-MOST:]})
                     self.shown = []
