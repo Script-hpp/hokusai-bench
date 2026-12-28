@@ -274,5 +274,7 @@ Fehler: Volta kürzte nur alte Werkzeug-Ergebnisse. Lange Gespräche, große neu
 
 - **Prüfung vor jeder Anfrage**, nicht nur nach Werkzeugen. Grundlage ist die letzte Zählung des Servers plus eine Schätzung für alles danach.
 - **Verdichten in Stufen** (`shorten`, `compact`) ab 70 %: alte Werkzeug-Ergebnisse, dann frühere Aufträge als Zusammenfassung, dann die ersten Schritte des laufenden Auftrags, zuletzt die Mitte der längsten Texte. Der laufende Auftrag, Notizen und Zwischenrufe bleiben.
-- **Die Zusammenfassung schreibt nicht das Modell.** Sie entsteht aus dem Protokoll (Aufträge, letzte Antworten, geänderte Dateien). Das kostet keine Zeit und geht auch, wenn der Kontext schon voll ist. Einzelheiten aus langen Antworten gehen dabei verloren.
+- **Aufschreiben vor dem Vergessen** (`sum_up`): Bevor gelesene Ergebnisse wegfallen, notiert das Modell in einer eigenen Anfrage ohne Werkzeuge, was es für den Auftrag daraus braucht. Ohne diesen Schritt erfand ein 9B-Modell Werte aus Dateien, die es nicht mehr sah. Eine Warnung allein half nicht, und im laufenden Gespräch arbeitete es einfach weiter, statt zu notieren.
+- **Frühere Aufträge** fasst Volta aus dem Protokoll zusammen (Auftrag, letzte Antwort, geänderte Dateien). Einzelheiten aus langen Antworten gehen dabei verloren.
+- **Neue Ergebnisse, die das Modell noch nicht gesehen hat,** werden zuletzt gekürzt und nur so weit wie nötig. Buchstaben pro Token misst Volta an den Zahlen des Servers.
 - Lehnt der Server trotzdem ab, übernimmt Volta seine Zahlen (`n_prompt_tokens`, `n_ctx`) und kürzt noch einmal. Passt es nach drei Versuchen nicht, sagt die Meldung, was zu tun ist.

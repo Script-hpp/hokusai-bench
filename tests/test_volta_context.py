@@ -7,7 +7,7 @@ import pytest
 from test_volta import project, turn  # noqa: F401
 
 from atelier.client import ChatError
-from atelier.volta.agent import Agent
+from atelier.volta.agent import SUM_UP, Agent
 
 
 IDS = itertools.count()
@@ -21,7 +21,7 @@ class Server:
     """Counts like llama-server and refuses what does not fit."""
 
     def __init__(self, ctx, turns):
-        self.ctx, self.turns, self.refused, self.seen = ctx, iter(turns), 0, []
+        self.ctx, self.turns, self.refused, self.sums, self.seen = ctx, iter(turns), 0, 0, []
 
     def __call__(self, msgs, tools=None, **k):
         n = (len(json.dumps(msgs, ensure_ascii=False)) + len(json.dumps(tools))) // 3
@@ -30,6 +30,9 @@ class Server:
             raise ChatError('HTTP 400: ' + json.dumps({"error": {"code": 400, "message": f"request ({n} tokens) exceeds the available context size ({self.ctx} tokens), try increasing it",
                                                                  "type": "exceed_context_size_error", "n_prompt_tokens": n, "n_ctx": self.ctx}}))
         well_formed(msgs)
+        if msgs[0]["content"] == SUM_UP:
+            self.sums += 1
+            return turn(text="chapter 1 has the code K1")
         self.seen.append(json.loads(json.dumps(msgs)))
         c = next(self.turns)
         c.prompt_tokens = n
@@ -98,3 +101,30 @@ def test_what_never_fits_says_so(make):
         raise ChatError("Context size has been exceeded.")
     with pytest.raises(ChatError, match="Choose more context"):
         a.work("x", full, 16384)
+
+
+def test_new_results_that_fit_stay_whole(make, project):  # noqa: F811
+    a, _ = make
+    for i in range(2):
+        (project / f"c{i}.txt").write_text("a longer line of plain text for this file\n" * 100 + f"the code is K{i}\n" + "a longer line of plain text for this file\n" * 100)
+    s = Server(24576, [turn(*(call("read_file", path=f"c{i}.txt") for i in range(2))), turn(text="Read.")])
+    a.work("read both", s, 24576)
+    assert all(f"the code is K{i}" in json.dumps(s.seen[-1]) for i in range(2))
+
+
+def test_a_warning_comes_before_much_is_forgotten(make, project):  # noqa: F811
+    a, _ = make
+    for i in range(3):
+        (project / f"d{i}.txt").write_text("a longer line of plain text for this file\n" * 240)
+    s = Server(16384, [turn(*(call("read_file", path=f"d{i}.txt") for i in range(3))), turn(text="Read.")])
+    a.work("read them", s, 16384)
+    assert "nearly used up" in s.seen[-1][-1]["content"]
+
+
+def test_the_model_writes_down_what_goes(make, project):  # noqa: F811
+    a, _ = make
+    for i in range(4):
+        (project / f"e{i}.txt").write_text("a longer line of plain text for this file\n" * 200)
+    s = Server(16384, [turn(*(call("read_file", path=f"e{i}.txt") for i in (0, 1))), turn(*(call("read_file", path=f"e{i}.txt") for i in (2, 3))), turn(text="Read.")])
+    assert a.work("read them", s, 16384) and s.sums and s.refused == 0
+    assert "chapter 1 has the code K1" in s.seen[-1][1]["content"] and "read them" in s.seen[-1][1]["content"]
