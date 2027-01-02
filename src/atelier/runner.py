@@ -343,6 +343,12 @@ class Session:
             hint = (f" Unter Fedora: sudo dnf install '{lib}()(64bit)'" if sys.platform.startswith("linux") else "")
             raise ServerError(f"llama.cpp startet nicht: Bibliothek {lib} fehlt auf diesem System.{hint}")
         meta = self.meta.setdefault(artist.name, {})
+        if why := artist.gguf.get("blocked"):
+            meta["skipped"] = f"nicht unterstützt: {why}"
+            meta["finished"] = True
+            self.save_meta()
+            self.console.print(f"[yellow]{artist.name}: nicht unterstützt. {why}[/]")
+            return
         tuned = self._tuned(artist)
         meta["tuning"] = {k: tuned.get(k) for k in ("chosen", "objective", "server_args", "env", "notes", "seconds")}
         # What else was measured, for the report. Without the error texts: they can hold paths of this PC.

@@ -616,6 +616,8 @@ class App:
                 hit = some[int(rest) - 1] if rest.isdigit() and 0 < int(rest) <= len(some) else next((m for m in some if rest == m["name"]), None) or next((m for m in some if rest.lower() in m["name"].lower()), None)
                 if not hit:
                     return self.on_error({"message": f"There is no model {rest}."})
+                if hit.get("blocked"):
+                    return self.on_error({"message": hit["blocked"]})
                 if not hit["fits"]:
                     return self.on_error({"message": f"{readable(hit['name'])[0]} needs about {hit['need_mb'] / 1024:.0f} GB of free memory. Close other programs, or take /unload if a model is loaded."})
                 self.model = hit["name"]
@@ -627,7 +629,7 @@ class App:
 
             def line(m: dict) -> tuple[str, str, Callable[[], None], bool]:
                 name, build = readable(m["name"])
-                size = "another PC" if m.get("away") else f"{m['need_mb'] / 1024:>3.0f} GB" if m["fits"] else f"needs {m['need_mb'] / 1024:.0f} GB free"
+                size = "another PC" if m.get("away") else "format not supported" if m.get("blocked") else f"{m['need_mb'] / 1024:>3.0f} GB" if m["fits"] else f"needs {m['need_mb'] / 1024:.0f} GB free"
                 notes = ("in the memory" if m["name"] == self.volta.model else "", "Darwin's choice" if m["name"] == tuned else "recommended" if m["name"] == best else "",
                          "sees pictures" if m["sees"] else "", "memory gets tight" if m["fits"] and m.get("tight") else "")
                 return f"{name} {build}" if build and twins.count(name) > 1 else name, " · ".join(x for x in (size, *notes) if x), lambda: self.command("/model", m["name"]), not m["fits"]

@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from atelier import hub, models, quantpeek
+from atelier import hub, llamacpp, models, quantpeek
 from atelier.config import data_dir
 from atelier.detect.gguf import GGUFError
 
@@ -152,11 +152,16 @@ def pace(profile: dict[str, Any], store: Any, memory: dict[str, Any], moe: bool)
     return (statistics.median(levels) if levels else None), len(levels)
 
 
-def versions(repo: str, c: Any = None) -> list[dict[str, Any]]:
+class NoneReadable(hub.HubError):
+    """Every version of the repo has a format our engine cannot read."""
+
+
+def versions(repo: str, c: Any = None, cfg: dict | None = None) -> list[dict[str, Any]]:
+    """The versions our engine can read."""
     info = hub.repo_info(repo, c=c)
     files = [f for f in info.files if f.kind == "model" and (f.quant or "").upper() not in ("F32", "F16", "BF16")]
     # A revision never changes, so what was read once stays valid.
-    store = data_dir() / "quantpeek" / f"{repo.replace('/', '--')}-{info.revision[:12]}-v1.json"
+    store = data_dir() / "quantpeek" / f"{repo.replace('/', '--')}-{info.revision[:12]}-v2.json"
     try:
         peeked = json.loads(store.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -166,7 +171,11 @@ def versions(repo: str, c: Any = None) -> list[dict[str, Any]]:
         peeked.update(quantpeek.peek(repo, missing, info.revision, c))
         store.parent.mkdir(parents=True, exist_ok=True)
         store.write_text(json.dumps(peeked), encoding="utf-8")
-    return [{**peeked[f.name], "quant": f.quant or Path(f.name).stem, "name": f.name} for f in files if f.name in peeked]
+    out = [{**peeked[f.name], "quant": f.quant or Path(f.name).stem, "name": f.name} for f in files if f.name in peeked]
+    good = [v for v in out if not llamacpp.blocked(v.get("foreign_type"), cfg)]
+    if out and not good:
+        raise NoneReadable(llamacpp.blocked(out[0]["foreign_type"], cfg))
+    return good
 
 
 # -- the competition, played by the app (darwin.js) ------------------------------------------
@@ -218,7 +227,7 @@ def contenders(found: list[dict[str, Any]], cfg: dict, memory: dict[str, Any], w
     """One version per model: the best one on this PC. Strongest models first."""
     from atelier import quant
     out = []
-    usable = [g for g in found if g.get("path") and g.get("chat_template") and "embed" not in g["name"].lower() and not g["name"].startswith("jury-")]
+    usable = [g for g in found if g.get("path") and not g.get("blocked") and g.get("chat_template") and "embed" not in g["name"].lower() and not g["name"].startswith("jury-")]
     for members in quant.groups(usable).values():
         rows = []
         for g in members:
@@ -320,6 +329,10 @@ def _compete(cfg: dict, wish: str, emit: Emit, offline: bool) -> int:
         return 1
     field = contenders(profile.get("models") or [], cfg, memory, wish)
     if not field:
+        bad = [g for g in profile.get("models") or [] if g.get("blocked")]
+        if bad and len(bad) == len(profile["models"]):
+            emit("error", message=bad[0]["blocked"])
+            return 1
         emit("error", message=tr("Kein Modell auf diesem PC passt in den Speicher.", "No model on this PC fits into its memory. Get a smaller one on the Models page."))
         return 1
     store, logs = tuning.TuningStore(), data_dir() / "logs"
@@ -359,7 +372,7 @@ def _compete(cfg: dict, wish: str, emit: Emit, offline: bool) -> int:
         if offline or not repo:
             raise hub.HubError(tr("Ohne Internet oder ohne bekannte Herkunft sind andere Versionen nicht zu sehen.", "Other versions are only visible with internet and a known source."))
         known = {**measured_here(repo, profile, store), str(best.get("quant")): round(speeds[win], 1)}
-        rows = rank(versions(repo), cfg, memory, wish, known)
+        rows = rank(versions(repo, cfg=cfg), cfg, memory, wish, known)
         top = next((r for r in rows if r["fits"]), None)
         have = next((r for r in rows if r["quant"] == best.get("quant")), None)
         here = {g.get("quant") for g in profile.get("models") or [] if g.get("path") and repo_of(g) == repo}

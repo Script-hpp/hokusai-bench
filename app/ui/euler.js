@@ -66,12 +66,12 @@ window.euler = (() => {
   const line = (title, sub) => `<span><b>${esc(title)}</b><small>${esc(sub)}</small></span>`;
   function modelMenu() {
     const local = m => state.profile?.models?.find(x => x.name === m.name), tile = m => modelTile({ id: m.name, params: local(m)?.params });
-    const sub = m => !m.fits ? `Needs ${Math.ceil(m.need_mb / 1024)} GB free` : m.tight ? "Tight, close other apps" : `Uses ${Math.ceil(m.need_mb / 1024)} GB`;
+    const sub = m => m.blocked ? "Format not supported" : !m.fits ? `Needs ${Math.ceil(m.need_mb / 1024)} GB free` : m.tight ? "Tight, close other apps" : `Uses ${Math.ceil(m.need_mb / 1024)} GB`;
     const best = info.models.find(m => m.name === info.best), rest = info.models.filter(m => m !== best);
     const row = m => option("model", m.name, tile(m) + line(short(m.name), [sub(m), local(m)?.quant].filter(Boolean).join(" · ")), m.fits ? "" : "dim");
     const group = (title, list) => list.length ? [make("h3", { textContent: title }), make("div", { className: "eu-grid" }, ...list.map(row))] : [];
     return [...(best ? [make("h3", { textContent: "Our pick" }), option("model", best.name, tile(best) + line(short(best.name), "The best tested model that fits right now"), "big")] : []),
-      ...group("Also good", rest.filter(m => m.tested && m.fits)), ...group("Not tested with Euler", rest.filter(m => !m.tested && m.fits)), ...group("Needs more free memory", rest.filter(m => !m.fits))];
+      ...group("Also good", rest.filter(m => m.tested && m.fits)), ...group("Not tested with Euler", rest.filter(m => !m.tested && m.fits)), ...group("Needs more free memory", rest.filter(m => !m.fits && !m.blocked)), ...group("Does not run here", rest.filter(m => m.blocked))];
   }
   function startMenu() {
     const model = info.models.find(m => m.name === el("model").value), bold = model?.free && info.locked;
@@ -209,7 +209,7 @@ window.euler = (() => {
     hello(e) {
       const first = !info, keep = el("model").value, was = el("start").value || "auto";
       info = e;
-      el("model").replaceChildren(...e.models.map(m => new Option(m.fits ? m.name + (m.tight ? " (tight, close other apps)" : "") : `${m.name} (needs ${Math.ceil(m.need_mb / 1024)} GB free)`, m.name)));
+      el("model").replaceChildren(...e.models.map(m => new Option(m.fits ? m.name + (m.tight ? " (tight, close other apps)" : "") : m.blocked ? `${m.name} (format not supported)` : `${m.name} (needs ${Math.ceil(m.need_mb / 1024)} GB free)`, m.name)));
       const best = e.models.some(m => m.name === keep) ? keep : e.best || e.models.find(m => m.fits)?.name;
       if (best) el("model").value = best;
       el("start").replaceChildren(...Object.entries(START).map(([v, t]) => new Option(t, v)),

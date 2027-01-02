@@ -4,7 +4,7 @@
 # macOS nutzt Metal (im macOS-Build enthalten). CPU ist der Rückfall ohne passende GPU.
 
 version = 1
-tag = "b12977"
+tag = "b12977"  # kennt dieser Build neue Tensor-Typen, auch TENSOR_TYPES in detect/gguf.py anpassen
 base_url = "https://github.com/ggml-org/llama.cpp/releases/download/b12977/"
 
 [[build]]

@@ -79,6 +79,9 @@ def show_profile(profile: dict[str, Any]) -> None:
                    m.get("quant") or "–", f"{(m.get('context_length') or 0) // 1024} K",
                    f"{m['file_size'] / 2**30:.1f} GB", "mmproj" if m.get("mmproj") else "–")
     console.print(mt)
+    for m in profile["models"]:
+        if m.get("blocked"):
+            console.print(f"[yellow]Nicht unterstützt:[/] {m['name']}. {m['blocked']}")
     for p in profile.get("model_problems", []):
         console.print(f"[yellow]Nicht lesbar:[/] {p['path']} ({p['error']})")
     for name, kind in profile.get("failed_parts", {}).items():
@@ -908,8 +911,11 @@ def cmd_darwin(args, cfg) -> int:
         if not repo:
             raise hub.HubError(hub.tr(f"Herkunft von '{args.model}' unbekannt. Bitte das Repo angeben: besitzer/name",
                                       f"Unknown origin of '{args.model}'. Give the repo: owner/name"))
-        found = darwin.versions(repo)
+        found = darwin.versions(repo, cfg=cfg)
     except (hub.HubError, httpx.HTTPError, GGUFError) as exc:
+        if args.json and isinstance(exc, darwin.NoneReadable):  # an answer, not a failure: the app shows it instead of a download
+            print(json.dumps({"event": "versions", "repo": repo, "versions": [], "blocked": str(exc)}, ensure_ascii=False))
+            return 0
         if args.json:
             print(json.dumps({"event": "error", "message": str(exc)}, ensure_ascii=False))
         else:

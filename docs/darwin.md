@@ -89,3 +89,12 @@ In der App: Models → Hugging Face → „Simulate on my PC“. Dahinter steht 
 - **Qualität:** aus den Bits pro Gewicht geschätzt. Das vergleicht nur Versionen desselben Modells und sagt nichts darüber, wie gut das Modell selbst ist.
 
 **Herkunft:** `hub.trust()` kennt die Konten der Hersteller (`official`) und bekannte Konvertierer (`verified`, nur wenn das genannte Ursprungsmodell von einem Hersteller stammt). Die App zeigt für beide dasselbe Zeichen „✓ Verified“ und schreibt dazu, wer das Modell gemacht und wer es umgewandelt hat. Neue Modelle dieser Konten sind sofort markiert. Neue Hersteller kommen von Hand in die Liste.
+
+## Fremde Formate (2027-01-02)
+
+Manche GGUF-Dateien enthalten Tensor-Typen, die llama.cpp nicht kennt, zum Beispiel `EQ1` bis `EQ8` von Magnitude (Typen 10101 bis 10108). Früher scheiterte erst der Start, mit einem Rohprotokoll der Engine.
+
+- `gguf.foreign_type` vergleicht die Typen im Dateikopf mit `TENSOR_TYPES`. Diese Liste gehört zum festen llama.cpp-Build und muss bei einem neuen Build geprüft werden.
+- `llamacpp.blocked` macht daraus den Satz für den Nutzer. Bei einem eigenen llama.cpp werden nur Magnitude-Formate abgelehnt, weil der eigene Build neuere Typen kennen kann.
+- **Auf dem PC:** Das Modell bleibt sichtbar, ist aber als „Format not supported“ markiert. Darwin und Kepler lassen es aus, ohne Punkte zu vergeben.
+- **Vor dem Download:** `bench models pull` und die Simulation lesen nur den Dateikopf. Lässt er sich nicht lesen, läuft der Download wie bisher.

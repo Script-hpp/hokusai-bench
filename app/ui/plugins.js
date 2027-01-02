@@ -60,7 +60,7 @@ window.plugins = (() => {
         make("p", { className: "fine", textContent: "Whoever has this code can use the model, and nothing else on this PC. The model stays in memory until you stop." }));
     }
     const mine = window.volta.models.filter(m => !m.away);
-    pick = window.voltaMenu("Model", mine.map(m => { const { name, build } = window.modelName(m.name); return { value: m.name, name, short: [name, build].filter(Boolean).join(" · "), logo: m.name, off: !m.fits, note: [build, m.fits ? "" : "needs more free memory"].filter(Boolean).join(" · ") }; }), { below: true });
+    pick = window.voltaMenu("Model", mine.map(m => { const { name, build } = window.modelName(m.name); return { value: m.name, name, short: [name, build].filter(Boolean).join(" · "), logo: m.name, off: !m.fits, note: [build, m.blocked ? "format not supported" : m.fits ? "" : "needs more free memory"].filter(Boolean).join(" · ") }; }), { below: true });
     if (mine.some(m => m.name === window.volta.best)) pick.value = window.volta.best;
     return make("div", { className: "pl-way" }, make("h3", { textContent: "This PC gives a model" }), make("p", { textContent: mine.length ? "You get a code for the other PC." : "There is no model on this PC yet. Get one on the Models page." }),
       ...(mine.length ? [make("div", { className: "pl-row" }, pick.el, B("Share", () => run("share", p.name, { model: pick.value }), "primary"))] : []));
