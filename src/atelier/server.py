@@ -275,6 +275,9 @@ class LlamaServer:
                       "Läuft daneben Ollama oder LM Studio, beende es: Es hält Modelle im Speicher der Karte.",
                       "The graphics card has not enough free memory for this model with this much context. Choose less context or a smaller model. "
                       "If Ollama or LM Studio is running, quit it: it keeps models in the memory of the card."))
+        if kind := re.search(r"invalid ggml type (\d+)", low):  # found at detection already, except with an own llama.cpp
+            from atelier.llamacpp import blocked
+            return ServerError(blocked(int(kind.group(1))) or f"{hint}.\n{text}")
         elif self.proc is not None and self.proc.returncode == -9:
             # SIGKILL without a message in the log: on Linux usually the kernel's OOM killer.
             hint += tr(" (vom System beendet, vermutlich zu wenig Arbeitsspeicher)", " (ended by the system, probably not enough memory)")

@@ -21,7 +21,7 @@ from typing import Any
 import httpx
 
 from atelier import hub
-from atelier.detect.gguf import CPU_TENSORS, GGUFError, _read, _read_str, _read_value
+from atelier.detect.gguf import CPU_TENSORS, GGUFError, _read, _read_str, _read_value, foreign_type
 
 FIRST = 12 * 2**20     # vocabulary of a large model included
 LIMIT = 96 * 2**20
@@ -32,8 +32,8 @@ class _Short(Exception):
     """The part that was read ends before the list does."""
 
 
-def _tensors(fh: io.BytesIO, count: int) -> list[tuple[str, int, int]]:
-    """[(name, weights, offset)]"""
+def _tensors(fh: io.BytesIO, count: int) -> list[tuple[str, int, int, int]]:
+    """[(name, weights, offset, type)]"""
     out = []
     try:
         for _ in range(count):
@@ -41,8 +41,8 @@ def _tensors(fh: io.BytesIO, count: int) -> list[tuple[str, int, int]]:
             n = 1
             for _ in range(_read(fh, "<I")):
                 n *= _read(fh, "<Q")
-            _read(fh, "<I")
-            out.append((name, n, _read(fh, "<Q")))
+            kind = _read(fh, "<I")
+            out.append((name, n, _read(fh, "<Q"), kind))
     except (GGUFError, struct.error) as exc:
         raise _Short from exc
     return out
@@ -66,12 +66,12 @@ def parse(data: bytes) -> dict[str, Any]:
     return {"meta": meta, "count": count, "start": start, "tensors": _tensors(fh, count), "end": fh.tell()}
 
 
-def sizes(tensors: list[tuple[str, int, int]], end: int, file_size: int, align: int = 32) -> list[tuple[str, int, int]]:
+def sizes(tensors: list[tuple[str, int, int, int]], end: int, file_size: int, align: int = 32) -> list[tuple[str, int, int]]:
     """[(name, weights, bytes)], from the distance to the next tensor."""
     data_len = file_size - -(-end // align) * align
     order = sorted(tensors, key=lambda t: t[2])
     stops = [t[2] for t in order[1:]] + [data_len]
-    return [(name, n, max(0, stop - off)) for (name, n, off), stop in zip(order, stops)]
+    return [(name, n, max(0, stop - off)) for (name, n, off, _), stop in zip(order, stops)]
 
 
 def summary(rows: list[tuple[str, int, int]], meta: dict[str, Any]) -> dict[str, Any]:
@@ -147,14 +147,15 @@ def peek(repo: str, files: list[hub.RepoFile], revision: str = "main", c: httpx.
         return f"{hub.HF}/{repo}/resolve/{revision}/{name}"
 
     def read(f: hub.RepoFile, like: dict[str, Any] | None) -> tuple[dict[str, Any], dict[str, Any]]:
-        rows, head = [], None
+        rows, head, types = [], None, set()
         for name, size in zip(f.parts, f.part_sizes):
             h = _near(c, url(name), size, like) if like and len(f.parts) == 1 else None
             h = h or _whole(c, url(name), size)
             head = head or h
+            types |= {t[3] for t in h["tensors"]}
             align = head["meta"].get("general.alignment")
             rows += sizes(h["tensors"], h["end"], size, align if isinstance(align, int) and align > 0 else 32)
-        return summary(rows, head["meta"]), head
+        return {**summary(rows, head["meta"]), "foreign_type": foreign_type(types)}, head
 
     out: dict[str, dict[str, Any]] = {}
     first = next((f for f in files if len(f.parts) == 1), None)

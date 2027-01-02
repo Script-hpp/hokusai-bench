@@ -366,6 +366,21 @@ class Cancelled(Exception):
     pass
 
 
+def _unreadable(cfg: dict, info: hub.RepoInfo, file: hub.RepoFile, c: Any) -> str | None:
+    """Look into the header before gigabytes are loaded: can our engine read this file? None when it can, or when the header
+    could not be read. The first two parts of a split model are enough, the first one may hold no tensors."""
+    from dataclasses import replace
+
+    import httpx
+
+    from atelier import llamacpp, quantpeek
+    try:
+        head = quantpeek.peek(info.repo, [replace(file, parts=file.parts[:2], part_sizes=file.part_sizes[:2])], info.revision, c)
+    except (httpx.HTTPError, hub.HubError, ValueError):
+        return None
+    return llamacpp.blocked((head.get(file.name) or {}).get("foreign_type"), cfg)
+
+
 def pull(cfg: dict, source: str, wanted: str | None = None, revision: str = "main",
          mmproj: bool = True, emit: Emit = _noop, cancel: Callable[[], bool] | None = None,
          offline: bool = False) -> dict[str, Any]:
@@ -394,6 +409,9 @@ def pull(cfg: dict, source: str, wanted: str | None = None, revision: str = "mai
                                       f"{source} is gated: accept its license on Hugging Face and add a token."))
         file = hub.pick_file(info, wanted, fits=lambda size: fit(size, cfg)["level"] == "ok")
         folder = download_dir(cfg) / hub.folder_name(source, file.quant)
+
+    if not ref and file.kind == "model" and (why := _unreadable(cfg, info, file, c)):
+        raise hub.HubError(why)
 
     extra = []
     if mmproj and file.kind == "model":

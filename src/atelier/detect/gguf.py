@@ -7,7 +7,7 @@ import re
 import struct
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, Iterable
 
 _SCALARS = {
     0: "<B", 1: "<b", 2: "<H", 3: "<h", 4: "<I", 5: "<i",
@@ -33,12 +33,21 @@ SPLIT_RE = re.compile(r"-(\d{5})-of-(\d{5})\.gguf$")
 # Tensors that llama-server keeps in CPU RAM (mmap, file-backed) instead of the GPU: the
 # per-layer n-gram embedding table (Qwen4, Gemma 3n) is huge but only a few rows are read per token.
 CPU_TENSORS = ("per_layer_token_embd",)
+# Tensor types (ggml_type) that our fixed llama.cpp build reads. Check this together with `tag` in llama_builds.toml.
+# The gaps were removed from llama.cpp.
+TENSOR_TYPES = frozenset(range(44)) - {4, 5, 31, 32, 33, 36, 37, 38}
+MAGNITUDE_TYPES = range(10101, 10109)   # EQ1 to EQ8, only Magnitude's own engine reads them
 # Files that are not standalone chat models.
 AUX_WORDS = ("mmproj", "eagle", "draft", "mtp-", "dflash", "imatrix", "vocab")
 
 
 class GGUFError(ValueError):
     pass
+
+
+def foreign_type(types: Iterable[int]) -> int | None:
+    """A tensor type our llama.cpp build cannot read, or None. One such tensor is enough to stop the whole model."""
+    return min((t for t in types if t not in TENSOR_TYPES), default=None)
 
 
 @dataclass
@@ -63,6 +72,7 @@ class GGUFInfo:
     thinks: str = "no"   # no | switch (can be turned off) | effort (only less or more) | always
     context_bytes: int = 0   # memory for one token of context, 0 when the header does not tell (context_bytes())
     expert_bytes: int = 0   # bytes of the experts, the part that may stay in RAM at the lowest price
+    foreign_type: int | None = None   # tensor type our engine cannot read (llamacpp.blocked says what that means)
     cpu_tensor_bytes: int = 0   # bytes of CPU_TENSORS, they stay off the GPU (server_args: -ot)
 
     @property
@@ -106,11 +116,12 @@ def _read_value(fh: BinaryIO, vtype: int, keep_arrays: bool):
     raise GGUFError(f"unknown value type {vtype}")
 
 
-def read_header(path: Path, sizes: dict[str, int] | None = None
+def read_header(path: Path, sizes: dict[str, int] | None = None, types: set[int] | None = None
                 ) -> tuple[dict[str, Any], list[tuple[str, list[int]]]]:
     """Return (metadata, [(tensor_name, shape)]). Large arrays are reduced to their length.
 
     sizes: if given, filled with the byte size of every tensor in this file (from the offsets).
+    types: if given, filled with the tensor types of this file.
     """
     with open(path, "rb") as raw:
         import io
@@ -134,7 +145,9 @@ def read_header(path: Path, sizes: dict[str, int] | None = None
             name = _read_str(fh)
             n_dims = _read(fh, "<I")
             dims = [_read(fh, "<Q") for _ in range(n_dims)]
-            _read(fh, "<I")  # ggml type
+            ggml_type = _read(fh, "<I")
+            if types is not None:
+                types.add(ggml_type)
             offsets.append((_read(fh, "<Q"), name))
             tensors.append((name, dims))
         if sizes is not None and offsets:
@@ -221,7 +234,8 @@ def context_bytes(meta: dict[str, Any]) -> int:
 def inspect(path: Path) -> GGUFInfo:
     path = Path(path)
     sizes: dict[str, int] = {}
-    meta, tensors = read_header(path, sizes)
+    types: set[int] = set()
+    meta, tensors = read_header(path, sizes, types)
     parts = [path]
     m = SPLIT_RE.search(path.name)
     if m and int(m.group(2)) > 1:
@@ -230,7 +244,7 @@ def inspect(path: Path) -> GGUFInfo:
                  for i in range(1, total + 1)]
         for part in parts[1:]:
             if part.exists():
-                tensors += read_header(part, sizes)[1]
+                tensors += read_header(part, sizes, types)[1]
 
     arch = meta.get("general.architecture")
     expert_count = meta.get(f"{arch}.expert_count")
@@ -281,6 +295,7 @@ def inspect(path: Path) -> GGUFInfo:
         template_fix=template_fix(meta.get("tokenizer.chat_template")),
         thinks=thinks(meta.get("tokenizer.chat_template")),
         context_bytes=context_bytes(meta),
+        foreign_type=foreign_type(types),
         expert_bytes=sum(n for name, n in sizes.items() if "_exps" in name),
         cpu_tensor_bytes=sum(n for name, n in sizes.items()
                              if any(name.startswith(c + ".") for c in CPU_TENSORS)),

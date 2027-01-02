@@ -161,7 +161,9 @@ class Studio:
             from atelier.detect import gguf, model_dirs
             extra = self.cfg["paths"].get("ollama_dirs") or []
             found, _ = gguf.find_models(model_dirs(self.cfg), gguf.ollama_dirs(extra), ollama_cli=False)
-            self._models = [m if isinstance(m, dict) else m.to_dict() for m in found]
+            from atelier.llamacpp import blocked
+            rows = [m if isinstance(m, dict) else m.to_dict() for m in found]
+            self._models = [{**m, "blocked": blocked(m.get("foreign_type"), self.cfg)} for m in rows]
         return self._models
 
     def look_again(self) -> None:
@@ -213,7 +215,7 @@ class Studio:
             loaded = self.model == m["name"]
             need = self.need_mb(m, self.ctx)
             # The reserve for the desktop decides between comfortable and tight, only the model itself decides whether it runs.
-            out.append({"name": m["name"], "need_mb": round(need), "fits": loaded or need <= free, "tight": not loaded and need <= free < need + reserve, "rank": rank, "tested": rank < len(RANKED), "free": m["name"].lower().startswith(FREE), "thinks": m.get("thinks", "no"), "sees": bool(m.get("mmproj")), "rooms": self.rooms(m, free)})
+            out.append({"name": m["name"], "need_mb": round(need), "blocked": m.get("blocked"), "fits": not m.get("blocked") and (loaded or need <= free), "tight": not loaded and need <= free < need + reserve, "rank": rank, "tested": rank < len(RANKED), "free": m["name"].lower().startswith(FREE), "thinks": m.get("thinks", "no"), "sees": bool(m.get("mmproj")), "rooms": self.rooms(m, free)})
         return sorted(out, key=lambda m: (m["rank"], m["need_mb"], m["name"]))
 
     def hello(self) -> None:
@@ -247,6 +249,8 @@ class Studio:
         model = next((m for m in self.models() if m["name"] == name), None)
         if model is None:
             raise Refused(tr(f"Modell {name} gibt es nicht.", f"There is no model called {name}."))
+        if model.get("blocked"):
+            raise Refused(model["blocked"])
         fit = next((m for m in self.usable() if m["name"] == name), None)
         if fit and not fit["fits"]:
             raise Refused(tr(f"{name} braucht etwa {fit['need_mb'] / 1024:.0f} GB freien Speicher, frei sind {self.free_mb() / 1024:.0f} GB. "

@@ -602,7 +602,8 @@ function renderReference() {
   const card = m => {
     const rj = m.own ? null : refJob(m.id), local = (state.profile?.models || []).find(x => x.name === m.id || x.file_size === m.size);
     let foot = "";
-    if (rj) foot = progressCell(rj.job) + cancelBtn(rj.key);
+    if (local?.blocked) foot = badge("too_big", "Format not supported", local.blocked);
+    else if (rj) foot = progressCell(rj.job) + cancelBtn(rj.key);
     else if (!m.own && m.status === "unverified") foot = `<button class="small" data-verify title="Already on your PC. Check it once so it counts toward the PC score.">Check</button>`;
     else if (!m.own && m.status !== "ok") foot = `<button class="small" data-pull="${esc(m.id)}"${m.status === "different" ? ` title="Another version of this file is on your PC."` : ""}>Download</button>`;
     return modelCard(local ? { ...localCard(local), id: m.id } : { id: m.id, size: m.size, sees: !!m.mmproj }, { foot,
@@ -796,6 +797,10 @@ $("#hf-results").addEventListener("click", async e => {
   renderFiles();
   try {
     const sim = (await bench(["darwin", "--json", repo])).find(l => l.event === "versions");
+    if (sim?.blocked) {
+      if (state.hfRepo?.repo === repo) { state.hfRepo = { repo, error: sim.blocked }; renderFiles(); }
+      return;
+    }
     if (sim?.versions.length) {
       if (state.hfRepo?.repo === repo) { state.hfRepo = { ...sim, sim: true, revision: "main" }; renderFiles(); }
       return;
@@ -896,7 +901,7 @@ $("#rd-level").addEventListener("change", () => runSummary());
 $("#rd-level").addEventListener("keydown", () => setTimeout(runSummary));
 
 function renderRunModels() {
-  const models = state.profile?.models || [], box = $("#run-models");
+  const models = (state.profile?.models || []).filter(m => !m.blocked), box = $("#run-models");
   const chosen = new Set($$("input:checked", box).map(i => i.value));
   box.innerHTML = !state.profile ? skeleton(6) : models.length ? models.map(m => `<label><input type="checkbox" value="${esc(m.name)}" ${chosen.has(m.name) ? "checked" : ""}>${modelCard(localCard(m))}</label>`).join("")
     : `<div class="empty"><b>No models yet</b>Download one under <a href="#" data-goto="models">Models</a>.</div>`;

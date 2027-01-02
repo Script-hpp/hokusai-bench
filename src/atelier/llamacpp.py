@@ -46,6 +46,23 @@ def builds() -> dict[str, Any]:
             "builds": [Build(**b) for b in data["build"]]}
 
 
+def blocked(foreign_type: int | None, cfg: dict[str, Any] | None = None) -> str | None:
+    """Why the engine cannot run a model with this tensor type (gguf.foreign_type), or None.
+
+    An own llama.cpp may know more types than our fixed build, so there only Magnitude's formats are refused.
+    """
+    from atelier.detect.gguf import MAGNITUDE_TYPES
+    if foreign_type is None:
+        return None
+    if foreign_type in MAGNITUDE_TYPES:
+        return hub.tr("Diese Datei hat ein eigenes Format, das nur Magnitude lesen kann. Lade eine normale GGUF-Version dieses Modells.",
+                      "This file has a special format that only Magnitude can read. Download a regular GGUF version of this model.")
+    if cfg and (cfg["paths"].get("prefer_own_llama_cpp") or not managed_bin_dirs()):
+        return None
+    return hub.tr(f"Diese Datei hat ein Format, das unsere KI-Engine nicht lesen kann (Tensor-Typ {foreign_type}). Lade eine andere GGUF-Version dieses Modells.",
+                  f"This file has a format that our AI engine cannot read (tensor type {foreign_type}). Download another GGUF version of this model.")
+
+
 def this_os() -> str:
     return {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
 

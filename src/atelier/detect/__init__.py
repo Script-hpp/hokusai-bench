@@ -225,6 +225,8 @@ def model_dirs(cfg: dict) -> list[Path]:
 
 
 def detect(cfg: dict, offline: bool = False) -> dict[str, Any]:
+    from atelier import llamacpp
+
     t0 = time.perf_counter()
     failed: dict[str, str] = {}
 
@@ -255,7 +257,7 @@ def detect(cfg: dict, offline: bool = False) -> dict[str, Any]:
         "llama_cpp": llama,
         "runtimes": part("runtimes", other_runtimes, {}),
         "servers": part("servers", lambda: probe_servers(cfg), []),
-        "models": [m.to_dict() for m in models],
+        "models": [{**m.to_dict(), "blocked": llamacpp.blocked(m.foreign_type, cfg)} for m in models],
         "model_problems": problems,
         "agents": part("agents", lambda: agents(offline), {}),
         "tools": part("tools", tools, {}),
